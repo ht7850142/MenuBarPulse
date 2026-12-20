@@ -1,0 +1,253 @@
+/* Language */
+"lang.system" = "システムに合わせる";
+
+/* Common */
+"common.ok" = "OK";
+"common.got_it" = "了解";
+"common.quit" = "終了";
+"common.reset" = "リセット";
+"common.none" = "なし";
+
+/* Preferences - Layout */
+"layout.merged" = "コンパクト1本（最小幅）";
+"layout.dual" = "2ブロック（監視 + バッテリー）";
+"layout.split" = "個別分割（⌘ ドラッグ対応）";
+"layout.merged.short" = "1本";
+"layout.dual.short" = "2分割";
+"layout.split.short" = "個別";
+
+/* Preferences - Memory Style */
+"memstyle.bar_pct_bytes" = "バー + % + 容量";
+"memstyle.bar_pct" = "バー + %";
+"memstyle.pct" = "% のみ (62%)";
+"memstyle.bytes" = "使用容量 (12.4G)";
+
+/* Preferences - Battery Style */
+"batstyle.pct_power" = "残量% + 稲妻・ワット";
+"batstyle.icon_pct" = "残量% + 稲妻のみ";
+"batstyle.power_only" = "ワット数のみ";
+
+/* Preferences - Units & Appearance */
+"speed.bytes" = "バイト (K / M / G)";
+"speed.bits" = "ビット (Kb / Mb / Gb)";
+"speed.bytes.short" = "バイト";
+"speed.bits.short" = "ビット";
+"temp.celsius" = "摂氏 (°C)";
+"temp.fahrenheit" = "華氏 (°F)";
+"appearance.mono" = "モノクロ（システム準拠）";
+"appearance.pressure" = "高負荷を色分け表示";
+"appearance.mono.short" = "単色";
+"appearance.pressure.short" = "警告色";
+
+/* Preferences - Collapse */
+"collapse.icon.chevron" = "矢印 ‹ / ›";
+"collapse.icon.ellipsis" = "ドット ••• / ›";
+"collapse.delay.manual" = "手動（自動で閉じない）";
+"collapse.delay.seconds" = "%d秒後に自動で折りたたむ";
+
+/* Preferences - Network Scope */
+"netscope.primary" = "主インターフェースのみ";
+"netscope.all" = "すべての物理NIC";
+"netscope.primary.short" = "主NIC";
+"netscope.all.short" = "すべて";
+
+/* Status Bar Battery Compact */
+"battery.full" = "満充";
+"battery.hold" = "待機";
+
+/* Time Formatting */
+"time.hours_mins" = "%d時間%d分";
+"time.mins" = "%d分";
+
+/* CPU Topology */
+"cpu.topology.pe" = "%dコア (%dP+%dE)";
+"cpu.topology.single" = "%dコア";
+"cpu.core_tooltip" = "コア %d: %d%%";
+
+/* Memory Pressure */
+"mem.pressure.normal" = "正常";
+"mem.pressure.warn" = "警告";
+"mem.pressure.critical" = "逼迫";
+
+/* Tooltips */
+"slot.tooltip.merged" = "MenuBarPulse · 左クリック: ダッシュボード · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.core" = "コア監視（通信 / ディスク / CPU / GPU / メモリ）· 左クリックで詳細";
+"slot.tooltip.network" = "通信速度 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.disk" = "ディスク I/O · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.cpu" = "CPUと温度 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.gpu" = "GPU使用率 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.memory" = "メモリ使用量 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.battery" = "バッテリーと電力 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"collapse.tooltip.toggle" = "左クリック: 開閉 · 右クリック: ダッシュボード";
+"collapse.tooltip.separator" = "⌘ドラッグで折りたたむアイコンをこの線の左に配置";
+"collapse.a11y.toggle" = "メニューバーの折りたたみを切り替え";
+
+/* Popover Header & Tabs */
+"tab.overview" = "概要";
+"tab.settings" = "設定";
+"subtitle.low_power" = " · 低電力モード";
+
+/* Overview Cards */
+"card.cpu" = "CPU";
+"card.gpu" = "GPU";
+"card.memory" = "メモリ";
+"card.network" = "ネットワーク";
+"card.disk" = "ディスク";
+"card.processes" = "プロセス";
+
+"cpu.split" = "ユーザー %d%% · システム %d%%";
+"gpu.mem" = "VRAM %@";
+"gpu.render" = "描画 %d%%";
+"gpu.unavailable" = "利用不可";
+"mem.breakdown" = "App %@ · 確保 %@ · 圧縮 %@";
+"mem.swap" = "Swap %@";
+"net.primary_badge" = "主 %@";
+"net.no_conn" = "未接続";
+"net.ip_tooltip" = "クリックしてLAN IPv4をコピー";
+"net.copied" = "コピー済 %@";
+"disk.rw" = "読 %@/s · 書 %@/s";
+
+"bat.none.title" = "AC電源（バッテリーなし）";
+"bat.none.detail" = "デスクトップ電源モード";
+"bat.state.charging" = "充電中";
+"bat.state.full" = "フル充電";
+"bat.state.hold" = "AC給電 · 待機";
+"bat.state.battery" = "バッテリー駆動";
+"bat.sys_watts" = "本体 %.1fW";
+"bat.health" = "最大容量 %d%%";
+"bat.cycles" = "充放電 %d";
+"bat.to_full" = "完了まで%@";
+"bat.remaining" = "残り%@";
+"bat.adapter" = "電源 %dW";
+"bat.loading" = "バッテリー読取中…";
+
+"proc.loading" = "プロセスを取得中…";
+"proc.sampling" = "取得中";
+"proc.just_now" = "たった今";
+"proc.seconds_ago" = "%d秒前";
+"proc.top_cpu" = "CPU 上位3";
+"proc.top_mem" = "メモリ 上位3 (重複除去)";
+"proc.refresh_tooltip" = "今すぐ再取得（パネルを閉じません）";
+"proc.am_tooltip" = "アクティビティモニタを開く";
+"proc.activate_tooltip" = "クリックして「%@」を表示";
+"proc.none_cpu" = "高負荷プロセスなし";
+"proc.none_data" = "データなし";
+"proc.incomplete" = "一部の項目を確認できませんでした";
+
+/* Hover Scrub */
+"spark.ago_now" = "現在";
+"spark.ago_sec" = "-%d秒";
+
+/* Footer */
+"footer.self_mem" = "自身 %.1f MB";
+"footer.expand_icons" = "展開";
+"footer.collapse_icons" = "折りたたむ";
+
+/* Settings Tab */
+"settings.modules" = "メニューバー表示項目";
+"settings.mod.network" = "通信速度";
+"settings.mod.disk" = "ディスク I/O";
+"settings.mod.cpu" = "CPU使用率";
+"settings.mod.cpu_temp" = "CPU温度";
+"settings.mod.gpu" = "GPU使用率";
+"settings.mod.memory" = "メモリ";
+"settings.mod.battery" = "バッテリー（電力・残量）";
+
+"settings.layout_style" = "配置とスタイル";
+"settings.row.layout" = "配置モード";
+"settings.row.mem_style" = "メモリ表示";
+"settings.row.bat_style" = "電池表示";
+"settings.row.appearance" = "配色";
+
+"settings.sampling_units" = "取得と単位";
+"settings.row.net_scope" = "NIC対象";
+"settings.row.speed_unit" = "速度単位";
+"settings.row.temp_unit" = "温度単位";
+"settings.row.refresh" = "更新間隔";
+"settings.refresh_sec" = "%d秒";
+
+"settings.collapse" = "アイコン折りたたみ";
+"settings.collapse.enable" = "折りたたみを有効化（| の左へ移動）";
+"settings.collapse.hover" = "ホバー展開";
+"settings.collapse.hotkey" = "⌃⌥H キー";
+"settings.row.icon_style" = "ボタン";
+"settings.row.auto_collapse" = "自動収納";
+"settings.btn.reset_pos" = "位置リセット";
+"settings.btn.help" = "使い方";
+"settings.btn.sys_bar" = "システム設定";
+
+"settings.general" = "一般";
+"settings.row.language" = "表示言語";
+"settings.launch_at_login" = "ログイン時に起動";
+
+/* Context Menu */
+"menu.header.cpu" = "CPUと温度";
+"menu.header.memory" = "メモリ";
+"menu.header.network" = "ネットワーク";
+"menu.header.disk" = "ディスク I/O";
+"menu.header.battery" = "バッテリーと電力";
+"menu.header.monitors" = "表示モジュール";
+"menu.header.layout" = "配置モード";
+"menu.header.netscope" = "NIC対象範囲";
+"menu.header.batstyle" = "バッテリー表示";
+"menu.header.memstyle" = "メモリ表示";
+"menu.header.units" = "単位設定";
+"menu.header.appearance" = "配色と更新間隔";
+"menu.header.collapse_mode" = "収納タイミング";
+"menu.header.interaction" = "操作オプション";
+"menu.header.collapse_icon" = "ボタン形状";
+"menu.header.top_cpu" = "CPU 上位3（加重平均）";
+"menu.header.top_mem" = "メモリ 上位3（重複除去）";
+"menu.header.top_mem_age" = "メモリ 上位3（重複除去 · %d秒前）";
+
+"menu.cpu.summary" = "CPU %d%% · 温度 %@";
+"menu.cpu.summary_gpu" = "CPU %d%% · 温度 %@ · GPU %d%%";
+"menu.cpu.detail" = "   ユーザー %d%% · システム %d%% · ピーク %@";
+"menu.mem.summary" = "使用 %@ / %@（%d%% · プレッシャー%@）";
+"menu.mem.detail" = "   App %@ · 確保 %@ · 圧縮 %@ · Swap %@";
+"menu.net.no_iface" = "有効な物理NICなし";
+"menu.net.primary_tag" = "%@(主)";
+"menu.net.detail" = "   NIC %@%@ · 累計 ↓%@ ↑%@";
+"menu.disk.speed" = "読込 %@   書込 %@";
+"menu.disk.detail" = "   累計 読込 %@ · 書込 %@";
+"menu.bat.none" = "内蔵バッテリーなし（AC電源）";
+"menu.bat.none_detail" = "   デスクトップまたは情報なし";
+"menu.bat.summary" = "残量 %d%% · %@（%@）";
+"menu.bat.cycles" = "充放電 %d 回";
+"menu.bat.adapter" = "アダプタ %dW";
+
+"menu.top_proc" = "プロセス占有ランキング (Top 3)";
+"menu.resample" = "今すぐ再取得";
+"menu.open_am" = "アクティビティモニタを開く…";
+"menu.expand_icons" = "非表示アイコンを展開";
+"menu.collapse_icons" = "左側のアイコンを折りたたむ";
+"menu.display_settings" = "リアルタイム監視（常時表示）";
+"menu.collapse_settings" = "アイコン折りたたみ（必要時）";
+"menu.show_network" = "通信速度を表示";
+"menu.show_disk" = "ディスク I/O を表示";
+"menu.show_cpu" = "CPU使用率を表示";
+"menu.show_cpu_temp" = "CPU温度を表示";
+"menu.show_gpu" = "GPU使用率を表示";
+"menu.show_memory" = "メモリを表示";
+"menu.show_battery" = "バッテリーを表示";
+"menu.restore_defaults" = "初期表示に戻す";
+"menu.unit.speed" = "速度：%@";
+"menu.unit.temp" = "温度：%@";
+"menu.refresh_every" = "%d秒ごとに更新";
+"menu.collapse.enable" = "折りたたみを有効にする";
+"menu.collapse.hover" = "ホバーで自動展開";
+"menu.collapse.hotkey" = "グローバルショートカット (⌃⌥H)";
+"menu.collapse.reset" = "アイコン配置をリセット";
+"menu.collapse.sys" = "システムの「メニューバー」設定…";
+"menu.collapse.help" = "他アプリの折りたたみ方法…";
+"menu.collapse.tip" = "⌘ドラッグで | の左に隠せます（監視バーも ⌘ 移動可）";
+"menu.self_mem" = "本アプリのメモリ使用量: 約 %.1f MB";
+"menu.quit" = "MenuBarPulse を終了";
+
+/* Alerts */
+"alert.help.title" = "他アプリのアイコンを折りたたむ方法";
+"alert.help.body" = "1. 折りたたみボタン（‹ / ›）を押して展開し、縦線「|」を表示します。\n2. ⌘ (Command) キーを押しながら、隠したいアプリのアイコンを「|」の左へドラッグします。監視モジュールも ⌘ ドラッグで並べ替え可能です。\n3. もう一度ボタンを押すと「|」の左側だけが収納され、監視項目は常時表示されます。";
+"alert.hotkey.title" = "ショートカット ⌃⌥H を登録できません";
+"alert.hotkey.body" = "他のアプリと競合している可能性があります。グローバルショートカットを自動でオフにしました。";
+"alert.login.title" = "ログイン時起動を更新できません";
+"alert.login.body" = "MenuBarPulse.app を「アプリケーション (/Applications)」へ移動してから再試行してください。\n\nエラー：%@";

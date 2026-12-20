@@ -1,0 +1,439 @@
+import AppKit
+import Testing
+@testable import MenuBarPulse
+
+typealias Sampler = SystemMetricsSampler
+
+@Test func seventhGroupCannotWinWithRawSum() {
+    var groups: [Sampler.ProcessGroup] = []
+    for n in 1...8 {
+        let bound: UInt64 = n == 8 ? 900 : UInt64(1600 - n * 50)
+        let pair: [pid_t] = [Int32(n), Int32(n + 10)]
+        groups.append(.init(name: String(n), cpu: Double(n), upperBound: bound, pids: pair))
+    }
+    var measured: [Int32] = []
+    let result = Sampler.rank(groups) { ids in
+        measured.append(ids[0])
+        return ids[0] == 7 ? 650 : UInt64(1110 - 10 * ids[0])
+    }
+    #expect(result.topMemory.map(\.name) == ["1","2","3"])
+    #expect(measured == [1,2,3,4,5,6,7])
+    #expect(result.topCPU.map(\.name) == ["8","7","6"])
+    #expect(!result.incomplete)
+    let other = Sampler.rank(groups) { $0[0] == 7 ? 1200 : 950 }
+    #expect(other.topMemory.first?.name == "7")
+}
+
+@Test func omitUnverifiedMemoryAndRetainCPU() {
+    let result = Sampler.rank([
+        .init(name: "private", cpu: 3, upperBound: 1000, pids: [1], readable: false),
+        .init(name: "timeout", cpu: 2, upperBound: 900, pids: [2,3]),
+        .init(name: "single", cpu: 1, upperBound: 800, pids: [4])
+    ]) { ids in
+        #expect(ids == [2,3])
+        return nil
+    }
+    #expect(result.topCPU.count == 3)
+    #expect(result.topMemory.map(\.name) == ["single"])
+    #expect(result.incomplete)
+}
+
+@Test func footprintRequiresCompletePIDSetAndBytes() {
+    let one = "WeChat [52]: 64-bit    Footprint: 900 B (16384 bytes per page)\n    phys_footprint: 900 B\n"
+    let two = "Helper (GPU) [53]: 64-bit    Footprint: 300 B (16384 bytes per page)\n"
+    let end = "Summary Footprint: 1000 B\n"
+    let ids: [pid_t] = [52,53]
+    #expect(Sampler.parseFootprint(two + one + end, expected: ids) == 1000)
+    #expect(Sampler.parseFootprint(one, expected: ids) == nil)
+    #expect(Sampler.parseFootprint(one + end, expected: ids) == nil)
+    #expect(Sampler.parseFootprint(one + two + "Summary Footprint: 1 GB", expected: ids) == nil)
+    #expect(Sampler.parseFootprint(one + one + end, expected: ids) == nil)
+}
+
+@Test func childTimeoutAndRecovery() {
+    let start = DispatchTime.now()
+    let slow = Sampler.commandOutput("/bin/sleep", ["4"], deadline: start + .milliseconds(100))
+    #expect(slow == nil)
+    #expect(DispatchTime.now() < start + .seconds(2))
+    #expect(Sampler.commandOutput("/usr/bin/false", [], deadline: .now() + .seconds(1)) == nil)
+    #expect(Sampler.commandOutput("/bin/echo", ["ok"], deadline: .now() + .seconds(1)) == "ok\n")
+    let large = Sampler.commandOutput("/usr/bin/jot", ["40000"], deadline: .now() + .seconds(2))
+    #expect(large?.hasSuffix("40000\n") == true)
+}
+
+@Test func rankingCacheAndRetry() {
+    var cache = RankingCache()
+    func start(_ time: TimeInterval) -> Bool { cache.begin(at: time) }
+    #expect(start(0))
+    #expect(!start(1))
+    cache.finish(.empty, at: 2)
+    #expect(!start(16.9))
+    #expect(start(17))
+    cache.finish(.init(topCPU: [], topMemory: [], incomplete: true), at: 18)
+    #expect(!start(19))
+    #expect(start(20))
+}
+
+@Test func simultaneousTrafficAndDeviceChanges() {
+    var d = DeviceCounters()
+    d.record(1, input: 100_000_000, output: 0)
+    _ = d.finish(at: 1)
+    d.record(1, input: 100_001_000, output: 500)
+    d.record(2, input: 550_000_000, output: 80)
+    let first = d.finish(at: 2)
+    #expect(first.input == 1000 && first.output == 500)
+    d.record(1, input: 0, output: 600)
+    d.record(2, input: 550_000_300, output: 110)
+    let second = d.finish(at: 3)
+    #expect(second.input == 300 && second.output == 130)
+    d.record(1, input: 100_002_000, output: 620)
+    let third = d.finish(at: 4)
+    #expect(third.input == 0 && third.output == 20)
+    #expect(d.totalIn == 1300 && d.totalOut == 650)
+    _ = d.finish(at: 5)
+    d.record(1, input: 200_003_000, output: 5000)
+    #expect(d.finish(at: 6).input == 0)
+    d.resetBaseline()
+    d.record(1, input: 200_004_000, output: 6000)
+    #expect(d.finish(at: 7).output == 0)
+    #expect(d.totalIn == 1300 && d.totalOut == 650)
+}
+
+@Test @MainActor func visibilityAndDefaultSettings() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: false)
+    prefs.settings.showDiskIO = true
+    #expect(!prefs.settings.usesDefaultMonitors)
+    prefs.settings.restoreDefaultMonitors()
+    #expect(prefs.settings.usesDefaultMonitors && !prefs.settings.showDiskIO)
+    prefs.settings.showNetwork = false
+    prefs.settings.showCPU = false
+    prefs.settings.showCPUTemp = false
+    prefs.settings.showMemory = false
+    prefs.settings.collapseEnabled = false
+    #expect(!prefs.hasVisibleMonitors)
+    #expect(prefs.settings.hasAnyMonitorVisible(hasBattery: true))
+    prefs.save()
+    let restored = PreferencesStore(defaults: defaults, hasBattery: false)
+    #expect(restored.settings.collapseEnabled)
+}
+
+@Test @MainActor func lazyRankingAndMenuReopen() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let menu = StatusMenuController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
+    var requests = 0
+    menu.onRequestTopProcesses = { requests += 1 }
+    menu.menuWillOpen(menu.mainMenu)
+    #expect(requests == 0)
+    let submenu = try #require(menu.mainMenu.items.first { $0.submenu === menu.topProcessesMenu }?.submenu)
+    #expect(submenu.delegate === menu)
+    menu.menuWillOpen(submenu)
+    #expect(requests == 1)
+    menu.menuDidClose(submenu)
+    menu.menuDidClose(menu.mainMenu)
+    menu.setTopProcesses(.init(topCPU: [], topMemory: [.init(name: "验证", cpuPercent: 0, memoryBytes: 1073741824)]))
+    menu.menuWillOpen(menu.mainMenu)
+    menu.menuWillOpen(submenu)
+    #expect(requests == 1)
+    #expect(submenu.items.contains { $0.title.contains("1.00 GB") })
+    menu.menuDidClose(submenu)
+    menu.menuDidClose(menu.mainMenu)
+}
+
+@Test func interfaceNamesAndTruncatedMessages() {
+    let header = MemoryLayout<if_msghdr2>.size
+    let addrSize = MemoryLayout<sockaddr_dl>.size
+    var iface = if_msghdr2()
+    iface.ifm_msglen = UInt16(header + addrSize)
+    iface.ifm_type = UInt8(RTM_IFINFO2)
+    iface.ifm_flags = IFF_UP | IFF_RUNNING
+    iface.ifm_index = 8
+    iface.ifm_addrs = RTA_IFP
+    var link = sockaddr_dl()
+    link.sdl_family = UInt8(AF_LINK)
+    link.sdl_len = UInt8(addrSize)
+    link.sdl_index = 8
+    link.sdl_nlen = 3
+    link.sdl_data.0 = 101
+    link.sdl_data.1 = 110
+    link.sdl_data.2 = 48
+    var meter = DeviceCounters()
+    func parse(_ bytes: [UInt8]) -> [String] {
+        bytes.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &meter, collectNames: true) }
+    }
+    let bytes = withUnsafeBytes(of: iface) { Array($0) } + withUnsafeBytes(of: link) { Array($0) }
+    #expect(parse(bytes) == ["en0"])
+    #expect(parse([0,0,1,2]) == [])
+    #expect(parse(Array(bytes.dropLast())) == [])
+    link.sdl_nlen = 250
+    let bad = withUnsafeBytes(of: iface) { Array($0) } + withUnsafeBytes(of: link) { Array($0) }
+    #expect(parse(bad) == [])
+}
+
+@Test func repeatedZeroReadingsDoNotInflateTraffic() {
+    var d = DeviceCounters()
+    d.record(2, input: 299, output: 20)
+    _ = d.finish(at: 0)
+    d.record(2, input: 0, output: 21)
+    _ = d.finish(at: 1)
+    d.record(2, input: 0, output: 22)
+    _ = d.finish(at: 2)
+    d.record(2, input: 500_000, output: 25)
+    let restored = d.finish(at: 3)
+    #expect(restored.input == 0 && restored.output == 3)
+    d.record(2, input: 500_200, output: 50)
+    let next = d.finish(at: 5)
+    #expect(next.input == 100 && d.totalIn == 200 && d.totalOut == 30)
+}
+
+@Test func rankingCacheInvalidateAllowsImmediateRefresh() {
+    var cache = RankingCache()
+    func start(_ time: TimeInterval) -> Bool { cache.begin(at: time) }
+    #expect(start(0))
+    cache.finish(.empty, at: 1)
+    #expect(!start(5))
+    #expect(cache.ageSeconds(at: 6) == 5)
+    cache.invalidate()
+    #expect(cache.ageSeconds(at: 6) == nil)
+    #expect(start(6))
+}
+
+@Test func collectInterfacesSkipsNamesWhenDisabled() {
+    let header = MemoryLayout<if_msghdr2>.size
+    let addrSize = MemoryLayout<sockaddr_dl>.size
+    var iface = if_msghdr2()
+    iface.ifm_msglen = UInt16(header + addrSize)
+    iface.ifm_type = UInt8(RTM_IFINFO2)
+    iface.ifm_flags = IFF_UP | IFF_RUNNING
+    iface.ifm_index = 9
+    iface.ifm_addrs = RTA_IFP
+    iface.ifm_data.ifi_ibytes = 4096
+    iface.ifm_data.ifi_obytes = 2048
+    var link = sockaddr_dl()
+    link.sdl_family = UInt8(AF_LINK)
+    link.sdl_len = UInt8(addrSize)
+    link.sdl_index = 9
+    link.sdl_nlen = 3
+    link.sdl_data.0 = 101 // 'e'
+    link.sdl_data.1 = 110 // 'n'
+    link.sdl_data.2 = 48  // '0'
+    var meter = DeviceCounters()
+    let bytes = withUnsafeBytes(of: iface) { Array($0) } + withUnsafeBytes(of: link) { Array($0) }
+    let names = bytes.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &meter, collectNames: false) }
+    #expect(names.isEmpty)
+    _ = meter.finish(at: 1)
+    iface.ifm_data.ifi_ibytes = 8192
+    let bytes2 = withUnsafeBytes(of: iface) { Array($0) } + withUnsafeBytes(of: link) { Array($0) }
+    _ = bytes2.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &meter, collectNames: false) }
+    #expect(meter.finish(at: 2).input == 4096)
+}
+
+@Test @MainActor func networkNoiseFloorZeroesTinyBackgroundTraffic() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    let lowNet = NetworkSnapshot(uploadBytesPerSec: 120, downloadBytesPerSec: 511, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: [])
+    let lowSnap = MetricsSnapshot(cpu: .empty, memory: .empty, network: lowNet, disk: .empty, battery: .empty)
+    let lowModel = MonitorStatusRenderer.makeModuleModel(.network, snapshot: lowSnap, settings: settings)
+    #expect(lowModel.content == .network(up: "0 B", down: "0 B", unit: .bytes))
+    let realNet = NetworkSnapshot(uploadBytesPerSec: 512, downloadBytesPerSec: 2048, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: [])
+    let realSnap = MetricsSnapshot(cpu: .empty, memory: .empty, network: realNet, disk: .empty, battery: .empty)
+    let realModel = MonitorStatusRenderer.makeModuleModel(.network, snapshot: realSnap, settings: settings)
+    #expect(realModel.content == .network(up: "512B", down: "2.0K", unit: .bytes))
+}
+
+@Test func metricsHistoryRingBufferAndDedup() {
+    var ring = RingBuffer<Int>(capacity: 3)
+    ring.append(1)
+    ring.append(2)
+    ring.append(3)
+    ring.append(4)
+    #expect(ring.orderedValues == [2, 3, 4])
+    #expect(ring.latest == 4)
+    ring.clear()
+    #expect(ring.isEmpty && ring.latest == nil)
+
+    var history = MetricsHistory()
+    let gpu = GPUSnapshot(isAvailable: true, utilizationRatio: 0.42, rendererRatio: 0.4, tilerRatio: 0.2, inUseMemoryBytes: 512, modelName: "M5")
+    let snap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.5, userRatio: 0.3, systemRatio: 0.2, temperatureCelsius: 40, peakTemperatureCelsius: 45, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 5, cachedBytes: 10, usedBytes: 45),
+        network: NetworkSnapshot(uploadBytesPerSec: 100, downloadBytesPerSec: 500, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+        disk: .empty,
+        battery: .empty,
+        gpu: gpu
+    )
+    let onlyCPU = SampleMask(includeCPU: true, includeCPUTemp: false, includeMemory: false, includeNetwork: false, includeDiskIO: false, includeBattery: false, includeInterfaceNames: false, forceSlowSensors: false)
+    history.record(snap, mask: onlyCPU, at: 10.0)
+    history.record(snap, mask: .all, at: 10.5) // 去重间隔内跳过
+    #expect(history.cpu.count == 1)
+    #expect(history.gpu.isEmpty && history.memory.isEmpty && history.netDown.isEmpty)
+    history.record(snap, mask: .all, at: 11.0)
+    #expect(history.cpu.count == 2 && history.gpu.count == 1 && history.memory.count == 1 && history.netDown.count == 1)
+    history.clear()
+    #expect(history.cpu.isEmpty && history.gpu.isEmpty)
+}
+
+@Test func collectInterfacesFiltersToPrimaryIndex() {
+    func makeFrame(index: UInt16, n2: UInt8, inBytes: UInt64, outBytes: UInt64) -> [UInt8] {
+        let header = MemoryLayout<if_msghdr2>.size
+        let addrSize = MemoryLayout<sockaddr_dl>.size
+        var iface = if_msghdr2()
+        iface.ifm_msglen = UInt16(header + addrSize)
+        iface.ifm_type = UInt8(RTM_IFINFO2)
+        iface.ifm_flags = IFF_UP | IFF_RUNNING
+        iface.ifm_index = index
+        iface.ifm_addrs = RTA_IFP
+        iface.ifm_data.ifi_ibytes = inBytes
+        iface.ifm_data.ifi_obytes = outBytes
+        var link = sockaddr_dl()
+        link.sdl_family = UInt8(AF_LINK)
+        link.sdl_len = UInt8(addrSize)
+        link.sdl_index = index
+        link.sdl_nlen = 3
+        link.sdl_data.0 = 101 // 'e'
+        link.sdl_data.1 = 110 // 'n'
+        link.sdl_data.2 = Int8(n2)
+        return withUnsafeBytes(of: iface) { Array($0) } + withUnsafeBytes(of: link) { Array($0) }
+    }
+
+    let first = makeFrame(index: 8, n2: 48, inBytes: 1000, outBytes: 100) + makeFrame(index: 9, n2: 49, inBytes: 2000, outBytes: 200)
+    let second = makeFrame(index: 8, n2: 48, inBytes: 1500, outBytes: 200) + makeFrame(index: 9, n2: 49, inBytes: 5000, outBytes: 900)
+
+    var primaryMeter = DeviceCounters()
+    let names1 = first.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &primaryMeter, collectNames: true, filterIndex: 8) }
+    _ = primaryMeter.finish(at: 1)
+    _ = second.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &primaryMeter, collectNames: true, filterIndex: 8) }
+    let primaryRate = primaryMeter.finish(at: 2)
+    #expect(names1 == ["en0"])
+    #expect(primaryRate.input == 500 && primaryRate.output == 100)
+
+    var allMeter = DeviceCounters()
+    let namesAll = first.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &allMeter, collectNames: true, filterIndex: nil) }
+    _ = allMeter.finish(at: 1)
+    _ = second.withUnsafeBytes { Sampler.collectInterfaces($0, counters: &allMeter, collectNames: true, filterIndex: nil) }
+    let allRate = allMeter.finish(at: 2)
+    #expect(namesAll == ["en0", "en1"])
+    #expect(allRate.input == 3500 && allRate.output == 800)
+}
+
+@Test func batteryHealthComputationClamping() {
+    #expect(Sampler.computeBatteryHealthPercent(nominalOrMaxMAh: 4810, designMAh: 4629) == 100)
+    #expect(Sampler.computeBatteryHealthPercent(nominalOrMaxMAh: 3980, designMAh: 4629) == 86)
+    #expect(Sampler.computeBatteryHealthPercent(nominalOrMaxMAh: 0, designMAh: 4629) == nil)
+    #expect(Sampler.computeBatteryHealthPercent(nominalOrMaxMAh: 4000, designMAh: 0) == nil)
+}
+
+@Test @MainActor func gpuStatusBarRenderingAndDefaultWidthPreserved() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    #expect(!settings.showGPU)
+
+    let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .memory, .battery], settings: settings)
+    #expect(defaultWidth == 169.0)
+
+    settings.showGPU = true
+    settings.appearanceStyle = .pressureColor
+    let gpuWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .gpu, .memory, .battery], settings: settings)
+    #expect(gpuWidth == 200.0)
+
+    let warnSnap = MetricsSnapshot(
+        cpu: .empty, memory: .empty, network: .empty, disk: .empty, battery: .empty,
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.78, rendererRatio: 0.78, tilerRatio: 0.4, inUseMemoryBytes: nil, modelName: nil)
+    )
+    let warnModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: warnSnap, settings: settings)
+    #expect(warnModel.alertTier == 1)
+    #expect(warnModel.content == .gpu(usageText: "78%"))
+
+    let critSnap = MetricsSnapshot(
+        cpu: .empty, memory: .empty, network: .empty, disk: .empty, battery: .empty,
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.92, rendererRatio: 0.92, tilerRatio: 0.5, inUseMemoryBytes: nil, modelName: nil)
+    )
+    let critModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: critSnap, settings: settings)
+    #expect(critModel.alertTier == 2)
+}
+
+@Test @MainActor func popoverLazyRankingAndInPlaceRefresh() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let controller = DashboardPopoverController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
+    var requests = 0
+    controller.onRequestTopProcesses = { requests += 1 }
+    controller.triggerRankingIfNeeded()
+    #expect(requests == 1)
+    controller.setTopProcesses(.init(topCPU: [], topMemory: [.init(name: "Test", cpuPercent: 0, memoryBytes: 1024)]))
+    controller.triggerRankingIfNeeded()
+    #expect(requests == 1)
+    controller.refreshTopProcessesNow()
+    #expect(requests == 2)
+}
+
+@Test @MainActor func preferencesPersistGPUAndNetworkScope() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(!prefs.settings.showGPU)
+    #expect(prefs.settings.networkScope == .primary)
+    prefs.settings.showGPU = true
+    prefs.settings.networkScope = .allPhysical
+    prefs.save()
+    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(restored.settings.showGPU)
+    #expect(restored.settings.networkScope == .allPhysical)
+}
+
+@Test func allLocalizationFilesHaveMatchingKeys() {
+    let codes = ["en", "zh-Hans", "zh-Hant", "ja"]
+    let en = L10n.loadStrings(for: "en")
+    #expect(en.count > 100)
+    let expectedKeys = Set(en.keys)
+    for code in codes {
+        let table = L10n.loadStrings(for: code)
+        let keys = Set(table.keys)
+        let missing = expectedKeys.subtracting(keys)
+        let extra = keys.subtracting(expectedKeys)
+        let empty = table.filter { $0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map(\.key)
+        #expect(missing.isEmpty, "Missing keys in \(code): \(missing.sorted())")
+        #expect(extra.isEmpty, "Extra keys in \(code): \(extra.sorted())")
+        #expect(empty.isEmpty, "Empty values in \(code): \(empty.sorted())")
+    }
+}
+
+@Test func systemLanguageResolutionMapping() {
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["zh-Hans-CN"]) == "zh-Hans")
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["zh-Hant-TW"]) == "zh-Hant")
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["zh-HK"]) == "zh-Hant")
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["ja-JP"]) == "ja")
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["en-US"]) == "en")
+    #expect(L10n.resolveSystemCode(preferredLanguages: ["fr-FR"]) == "en")
+}
+
+@Test @MainActor func preferencesPersistAppLanguage() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(prefs.settings.language == .system)
+    prefs.settings.language = .ja
+    prefs.save()
+    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(restored.settings.language == .ja)
+}
+
+@Test func localizedCompactBatteryWordsFitAllLanguages() {
+    for lang: AppLanguage in [.en, .zhHans, .zhHant, .ja] {
+        let full = L10n.tr("battery.full", language: lang)
+        let hold = L10n.tr("battery.hold", language: lang)
+        #expect(!full.isEmpty && full.count <= 6)
+        #expect(!hold.isEmpty && hold.count <= 6)
+    }
+}

@@ -1,0 +1,438 @@
+import AppKit
+import Foundation
+
+if CommandLine.arguments.contains("--probe") {
+    let sampler = SystemMetricsSampler()
+    let first = sampler.sample(mask: .all)
+    Thread.sleep(forTimeInterval: 1.0)
+    let second = sampler.sample(mask: .all)
+    let top = SystemMetricsSampler.sampleTopProcesses()
+
+    let cpu = second.cpu
+    let gpu = second.gpu
+    let mem = second.memory
+    let net = second.network
+    let disk = second.disk
+    let bat = second.battery
+
+    let avgTemp = cpu.temperatureCelsius.map { String(format: "%.1f", $0) } ?? "nil"
+    let peakTemp = cpu.peakTemperatureCelsius.map { String(format: "%.1f", $0) } ?? "nil"
+
+    print(String(
+        format: "CPU: total=%d%% user=%d%% sys=%d%% cores=%d tempAvg=%@C tempPeak=%@C sensors=%d",
+        cpu.totalPercentageInt,
+        cpu.userPercentageInt,
+        cpu.systemPercentageInt,
+        cpu.perCoreRatios.count,
+        avgTemp,
+        peakTemp,
+        cpu.sensorCount
+    ))
+    let gpuMemStr = gpu.inUseMemoryBytes.map(MetricsFormatter.formatCompactGB) ?? "nil"
+    print(String(
+        format: "GPU: avail=%@ util=%d%% renderer=%d%% tiler=%d%% inUse=%@ model=%@",
+        gpu.isAvailable ? "true" : "false",
+        gpu.utilizationPercentageInt,
+        Int((gpu.rendererRatio * 100).rounded()),
+        Int((gpu.tilerRatio * 100).rounded()),
+        gpuMemStr,
+        gpu.modelName ?? "nil"
+    ))
+    print(String(
+        format: "Memory: used=%llu (%d%%) total=%llu app=%llu wired=%llu compressed=%llu cached=%llu swapUsed=%llu swapTotal=%llu pressure=%d(%@)",
+        mem.usedBytes,
+        mem.usedPercentageInt,
+        mem.totalBytes,
+        mem.appBytes,
+        mem.wiredBytes,
+        mem.compressedBytes,
+        mem.cachedBytes,
+        mem.swapUsedBytes,
+        mem.swapTotalBytes,
+        mem.pressureLevel,
+        mem.pressureLabel
+    ))
+    print(String(
+        format: "Network: primary=%@ ip=%@ interfaces=[%@] down=%.1f B/s up=%.1f B/s firstSampleInterfaces=[%@]",
+        net.primaryInterface ?? "nil",
+        net.localIPv4 ?? "nil",
+        net.activeInterfaces.joined(separator: ","),
+        net.downloadBytesPerSec,
+        net.uploadBytesPerSec,
+        first.network.activeInterfaces.joined(separator: ",")
+    ))
+    print(String(
+        format: "DiskIO: read=%.1f B/s write=%.1f B/s",
+        disk.readBytesPerSec,
+        disk.writeBytesPerSec
+    ))
+    let sysWStr = bat.systemWatts.map { String(format: "%.2fW", $0) } ?? "nil"
+    let healthStr = bat.healthPercent.map { "\($0)%" } ?? "nil"
+    print(String(
+        format: "Battery: present=%@ cap=%d%% health=%@ watts=%.2fW sysW=%@ chg=%@ ext=%@ time=%@m cyc=%d",
+        bat.isPresent ? "true" : "false",
+        bat.capacityPercent,
+        healthStr,
+        bat.watts,
+        sysWStr,
+        bat.isCharging ? "true" : "false",
+        bat.externalConnected ? "true" : "false",
+        bat.timeRemainingMinutes.map(String.init) ?? "nil",
+        bat.cycleCount
+    ))
+    let topCPUStr = top.topCPU.map { String(format: "%@(%.1f%%)", $0.name, $0.cpuPercent) }.joined(separator: ", ")
+    let topMemStr = top.topMemory.map { "\($0.name)(\(MetricsFormatter.formatCompactGB($0.memoryBytes)))" }.joined(separator: ", ")
+    print("TopCPU: [\(topCPUStr)]")
+    print("TopMemory: [\(topMemStr)]")
+    exit(0)
+}
+
+#if DEBUG
+if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
+    let outPath = CommandLine.arguments.count > flagIndex + 1
+        ? CommandLine.arguments[flagIndex + 1]
+        : "menubar-preview.png"
+
+    MainActor.assumeIsolated {
+        let prefs = PreferencesStore()
+        let sampler = SystemMetricsSampler()
+        _ = sampler.sample(mask: .all)
+        Thread.sleep(forTimeInterval: 1.0)
+        let live = sampler.sample(mask: .all)
+
+        func makeSnap(
+            cpuPct: Double = live.cpu.totalRatio,
+            tempC: Double? = live.cpu.temperatureCelsius,
+            memPct: Double = live.memory.usedRatio,
+            memBytes: UInt64 = live.memory.usedBytes,
+            up: Double = live.network.uploadBytesPerSec,
+            down: Double = live.network.downloadBytesPerSec,
+            batPct: Int,
+            watts: Double,
+            charging: Bool,
+            external: Bool,
+            full: Bool = false
+        ) -> MetricsSnapshot {
+            let cpuSnap = CPUSnapshot(
+                totalRatio: cpuPct,
+                userRatio: cpuPct * 0.7,
+                systemRatio: cpuPct * 0.3,
+                temperatureCelsius: tempC,
+                peakTemperatureCelsius: tempC,
+                sensorCount: live.cpu.sensorCount
+            )
+            let memTotal = memPct > 0
+                ? max(memBytes, UInt64(Double(memBytes) / memPct))
+                : max(live.memory.totalBytes, memBytes)
+            let memSnap = MemorySnapshot(
+                totalBytes: memTotal,
+                appBytes: live.memory.appBytes,
+                wiredBytes: live.memory.wiredBytes,
+                compressedBytes: live.memory.compressedBytes,
+                cachedBytes: live.memory.cachedBytes,
+                usedBytes: memBytes
+            )
+            let netSnap = NetworkSnapshot(
+                uploadBytesPerSec: up,
+                downloadBytesPerSec: down,
+                sessionUploadBytes: live.network.sessionUploadBytes,
+                sessionDownloadBytes: live.network.sessionDownloadBytes,
+                activeInterfaces: live.network.activeInterfaces
+            )
+            let batSnap = BatterySnapshot(
+                isPresent: true,
+                watts: watts,
+                systemWatts: nil,
+                isCharging: charging,
+                externalConnected: external,
+                fullyCharged: full,
+                capacityPercent: batPct,
+                timeRemainingMinutes: nil,
+                cycleCount: 0,
+                adapterWatts: 0
+            )
+            return MetricsSnapshot(cpu: cpuSnap, memory: memSnap, network: netSnap, disk: live.disk, battery: batSnap)
+        }
+
+        let stressSnap = makeSnap(
+            cpuPct: 1.0,
+            tempC: 100.0,
+            memPct: 0.99,
+            memBytes: UInt64(99.9 * 1_073_741_824.0),
+            up: 99.9 * 1024.0 * 1024.0,
+            down: 99.9 * 1024.0 * 1024.0,
+            batPct: 100,
+            watts: 100.0,
+            charging: true,
+            external: true
+        )
+
+        let scenarios: [(MetricsSnapshot, AppearanceStyle, String)] = [
+            (live, .monochrome, "live"),
+            (makeSnap(batPct: 86, watts: -5.2, charging: false, external: false), .monochrome, "-5.2W"),
+            (makeSnap(cpuPct: 0.82, tempC: 84.0, memPct: 0.80, batPct: 15, watts: -12.4, charging: false, external: false), .pressureColor, "low15%"),
+            (makeSnap(batPct: 62, watts: 38.2, charging: true, external: true), .pressureColor, "chg62%"),
+            (makeSnap(batPct: 100, watts: 0, charging: false, external: true, full: true), .monochrome, "full"),
+            (stressSnap, .pressureColor, "stress")
+        ]
+
+        struct PreviewRow {
+            let images: [NSImage]
+            let gap: CGFloat
+            let dark: Bool
+            let label: String
+        }
+
+        let scale: CGFloat = 2.0
+        var rows: [PreviewRow] = []
+
+        let baseSettings = prefs.settings
+        func makeBaseSettings(layout: BarLayoutMode, memStyle: MemoryStyle, batStyle: BatteryStyle, appearanceStyle: AppearanceStyle) -> DisplaySettings {
+            var s = baseSettings
+            s.barLayoutMode = layout
+            s.memoryStyle = memStyle
+            s.batteryStyle = batStyle
+            s.appearanceStyle = appearanceStyle
+            s.showNetwork = true
+            s.showDiskIO = false
+            s.showCPU = true
+            s.showCPUTemp = true
+            s.showMemory = true
+            s.showBattery = true
+            return s
+        }
+
+        for memStyle in MemoryStyle.allCases {
+            for (index, item) in scenarios.enumerated() {
+                let s = makeBaseSettings(layout: .merged, memStyle: memStyle, batStyle: .percentAndPower, appearanceStyle: item.1)
+                let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+                let dark = (index % 2 == 1)
+                let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let imgs = slots.reversed().map { slotInfo in
+                    let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: item.0, settings: s)
+                    return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+                }
+                rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: "merged-\(memStyle.rawValue)-\(item.2)"))
+            }
+        }
+
+        for batStyle in BatteryStyle.allCases {
+            for (index, item) in scenarios.prefix(4).enumerated() {
+                let s = makeBaseSettings(layout: .dual, memStyle: .barPercentAndBytes, batStyle: batStyle, appearanceStyle: item.1)
+                let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+                let dark = (index % 2 == 1)
+                let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let imgs = slots.reversed().map { slotInfo in
+                    let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: item.0, settings: s)
+                    return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+                }
+                rows.append(PreviewRow(images: imgs, gap: 16.0, dark: dark, label: "dual-\(batStyle.rawValue)-\(item.2)"))
+            }
+        }
+
+        let mergedW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithDiskW = MonitorStatusRenderer.slotWidth(modules: [.network, .disk, .cpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithGPUW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .gpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        print(String(format: "merged(4)=%.1fpt merged(5+disk)=%.1fpt merged(5+gpu)=%.1fpt", mergedW, mergedWithDiskW, mergedWithGPUW))
+
+        for (dark, gpuPct, style, label) in [(false, 0.24, AppearanceStyle.monochrome, "gpu-24"), (true, 0.86, AppearanceStyle.pressureColor, "gpu-86")] {
+            var s = makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: style)
+            s.showGPU = true
+            let gpuSnap = GPUSnapshot(isAvailable: true, utilizationRatio: gpuPct, rendererRatio: gpuPct, tilerRatio: gpuPct * 0.5, inUseMemoryBytes: 1_500_000_000, modelName: "Apple M5")
+            let snap = MetricsSnapshot(cpu: live.cpu, memory: live.memory, network: live.network, disk: live.disk, battery: live.battery, gpu: gpuSnap)
+            let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+            let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let imgs = slots.reversed().map { slotInfo in
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: snap, settings: s)
+                return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+            }
+            rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: label))
+        }
+
+        // English compact battery words ("Hold" / "Full") fit verification
+        let prevLang = L10n.currentLanguage
+        L10n.setLanguage(.en)
+        for (dark, isFull, label) in [(false, false, "en-hold"), (true, true, "en-full")] {
+            let s = makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome)
+            let snap = makeSnap(batPct: isFull ? 100 : 80, watts: 0, charging: false, external: true, full: isFull)
+            let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+            let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let imgs = slots.reversed().map { slotInfo in
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: snap, settings: s)
+                return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+            }
+            rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: label))
+        }
+        L10n.setLanguage(prevLang)
+
+        let rowH: CGFloat = 26
+        let maxRowW = rows.map { row in
+            row.images.reduce(0) { $0 + $1.size.width } + CGFloat(max(0, row.images.count - 1)) * row.gap
+        }.max() ?? 200
+        let canvasW = maxRowW + 24
+        let canvasH = CGFloat(rows.count) * rowH + 8
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(canvasW * 3), pixelsHigh: Int(canvasH * 3),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { exit(1) }
+        rep.size = NSSize(width: canvasW, height: canvasH)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        for (i, row) in rows.enumerated() {
+            let y = canvasH - 4 - CGFloat(i + 1) * rowH + 2
+            (row.dark ? NSColor(white: 0.14, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+            NSRect(x: 0, y: y - 2, width: canvasW, height: rowH).fill()
+            var x: CGFloat = 12
+            for img in row.images {
+                if img.isTemplate {
+                    let tinted = NSImage(size: img.size)
+                    tinted.lockFocus()
+                    img.draw(in: NSRect(origin: .zero, size: img.size))
+                    (row.dark ? NSColor.white : NSColor.black).setFill()
+                    NSRect(origin: .zero, size: img.size).fill(using: .sourceAtop)
+                    tinted.unlockFocus()
+                    tinted.draw(in: NSRect(x: x, y: y, width: img.size.width, height: img.size.height))
+                } else {
+                    img.draw(in: NSRect(x: x, y: y, width: img.size.width, height: img.size.height))
+                }
+                x += img.size.width + row.gap
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outPath))
+            print("wrote \(outPath) rows=\(rows.count)")
+        }
+    }
+    exit(0)
+}
+
+if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-popover-png") {
+    let outPath = CommandLine.arguments.count > flagIndex + 1
+        ? CommandLine.arguments[flagIndex + 1]
+        : "popover-preview.png"
+    let chosenLang: AppLanguage
+    if let langIdx = CommandLine.arguments.firstIndex(of: "--lang"),
+       CommandLine.arguments.count > langIdx + 1,
+       let parsed = AppLanguage(rawValue: CommandLine.arguments[langIdx + 1]) {
+        chosenLang = parsed
+    } else {
+        chosenLang = .system
+    }
+
+    MainActor.assumeIsolated {
+        L10n.setLanguage(chosenLang)
+        let suite = "local.MenuBarPulse.preview." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+        prefs.settings.language = chosenLang
+
+        var history = MetricsHistory()
+        for i in 0..<60 {
+            let t = Double(i)
+            let cpuVal = min(1.0, max(0.08, 0.28 + 0.18 * sin(t * 0.25) + 0.08 * cos(t * 0.7)))
+            let gpuVal = min(1.0, max(0.04, 0.20 + 0.16 * cos(t * 0.18)))
+            let memVal = min(1.0, max(0.45, 0.56 + 0.06 * sin(t * 0.14)))
+            let memTotal: UInt64 = 25_769_803_776
+            let memUsed = UInt64(Double(memTotal) * memVal)
+            let downVal = max(10_000, 450_000 + 380_000 * abs(sin(t * 0.22)))
+            let upVal = max(5_000, 120_000 + 95_000 * abs(cos(t * 0.31)))
+            let s = MetricsSnapshot(
+                cpu: CPUSnapshot(totalRatio: cpuVal, userRatio: cpuVal * 0.7, systemRatio: cpuVal * 0.3, temperatureCelsius: 36.4, peakTemperatureCelsius: 42.1, sensorCount: 6, perCoreRatios: [0.48, 0.36, 0.82, 0.21, 0.15, 0.11, 0.09, 0.06, 0.12, 0.08]),
+                memory: MemorySnapshot(totalBytes: memTotal, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: memUsed, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1),
+                network: NetworkSnapshot(uploadBytesPerSec: upVal, downloadBytesPerSec: downVal, sessionUploadBytes: 312_000_000, sessionDownloadBytes: 1_840_000_000, activeInterfaces: ["en0"], primaryInterface: "en0", localIPv4: "192.168.100.31"),
+                disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000),
+                battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100),
+                gpu: GPUSnapshot(isAvailable: true, utilizationRatio: gpuVal, rendererRatio: gpuVal, tilerRatio: gpuVal * 0.5, inUseMemoryBytes: 1_273_102_336, modelName: "Apple M5")
+            )
+            history.record(s, mask: .all, at: Double(i))
+        }
+
+        let liveSnap = MetricsSnapshot(
+            cpu: CPUSnapshot(totalRatio: 0.34, userRatio: 0.24, systemRatio: 0.10, temperatureCelsius: 36.4, peakTemperatureCelsius: 42.1, sensorCount: 6, perCoreRatios: [0.54, 0.42, 0.78, 0.26, 0.18, 0.12, 0.08, 0.05, 0.14, 0.09]),
+            memory: MemorySnapshot(totalBytes: 25_769_803_776, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: 14_710_262_987, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1),
+            network: NetworkSnapshot(uploadBytesPerSec: 184_000, downloadBytesPerSec: 892_000, sessionUploadBytes: 312_000_000, sessionDownloadBytes: 1_840_000_000, activeInterfaces: ["en0"], primaryInterface: "en0", localIPv4: "192.168.100.31"),
+            disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000),
+            battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100),
+            gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.24, rendererRatio: 0.22, tilerRatio: 0.11, inUseMemoryBytes: 1_273_102_336, modelName: "Apple M5")
+        )
+        let top = TopProcessesSnapshot(
+            topCPU: [
+                .init(name: "Xcode", cpuPercent: 42.3, memoryBytes: 0),
+                .init(name: "ego lite", cpuPercent: 18.6, memoryBytes: 0),
+                .init(name: "WindowServer", cpuPercent: 11.2, memoryBytes: 0)
+            ],
+            topMemory: [
+                .init(name: "Xcode", cpuPercent: 0, memoryBytes: 2_684_354_560),
+                .init(name: "WeChat", cpuPercent: 0, memoryBytes: 1_760_936_591),
+                .init(name: "ChatGPT", cpuPercent: 0, memoryBytes: 1_449_551_462)
+            ]
+        )
+
+        let controller = DashboardPopoverController(preferences: prefs)
+        let panels: [(Int, NSAppearance.Name, NSColor)] = [
+            (0, .aqua, NSColor(calibratedWhite: 0.94, alpha: 1)),
+            (0, .darkAqua, NSColor(calibratedWhite: 0.16, alpha: 1)),
+            (1, .aqua, NSColor(calibratedWhite: 0.94, alpha: 1)),
+            (1, .darkAqua, NSColor(calibratedWhite: 0.16, alpha: 1))
+        ]
+        let pw = DashboardPopoverController.popoverWidth
+        let ph = DashboardPopoverController.popoverHeight
+        let gap: CGFloat = 16
+        let canvasW = pw * 4 + gap * 5
+        let canvasH = ph + gap * 2
+        let scale: CGFloat = 2.0
+
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(canvasW * scale), pixelsHigh: Int(canvasH * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { exit(1) }
+        rep.size = NSSize(width: canvasW, height: canvasH)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        NSColor(calibratedWhite: 0.52, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: canvasW, height: canvasH).fill()
+
+        for (i, panel) in panels.enumerated() {
+            let app = NSAppearance(named: panel.1)!
+            let x = gap + CGFloat(i) * (pw + gap)
+            let y = gap
+            let cardRect = NSRect(x: x, y: y, width: pw, height: ph)
+            panel.2.setFill()
+            NSBezierPath(roundedRect: cardRect, xRadius: 12, yRadius: 12).fill()
+
+            let view = controller.makeSnapshotView(tab: panel.0, snapshot: liveSnap, history: history, top: top, appearance: app)
+            let subRep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            app.performAsCurrentDrawingAppearance {
+                view.cacheDisplay(in: view.bounds, to: subRep)
+            }
+            if let cg = subRep.cgImage {
+                let img = NSImage(cgImage: cg, size: view.bounds.size)
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(roundedRect: cardRect, xRadius: 12, yRadius: 12).addClip()
+                img.draw(in: cardRect)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+        }
+        NSGraphicsContext.restoreGraphicsState()
+
+        if let data = rep.representation(using: .png, properties: [:]) {
+            try? data.write(to: URL(fileURLWithPath: outPath))
+            print("wrote \(outPath) size=\(Int(canvasW))x\(Int(canvasH))")
+        }
+    }
+    exit(0)
+}
+#endif
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.run()
+}

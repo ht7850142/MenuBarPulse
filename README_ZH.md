@@ -1,0 +1,215 @@
+<div align="center">
+
+<img src="docs/assets/icon.png" width="112" height="112" alt="MenuBarPulse 图标" />
+
+# MenuBarPulse
+
+**极致轻量的原生 macOS 菜单栏系统监控与零权限图标折叠工具**
+
+[![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
+[![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
+[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![权限要求](https://img.shields.io/badge/%E6%9D%83%E9%99%90-%E9%9B%B6%E6%9D%83%E9%99%90-30D158)](#零权限架构与底层-api)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[English](README.md) · **简体中文**
+
+[界面预览](#界面预览) · [核心特性](#核心特性) · [安装方式](#安装方式) · [使用与快捷键](#使用与快捷键) · [零权限架构](#零权限架构与底层-api) · [多语言与贡献](#多语言与贡献翻译) · [更新日志](CHANGELOG.md)
+
+</div>
+
+---
+
+## 为什么做 MenuBarPulse？
+
+市面上的 macOS 菜单栏工具往往需要二选一：功能全的监控软件占用不少内存、在刘海屏上拉得很宽；而图标折叠工具又常依赖屏幕录制、辅助功能权限和私有 API，系统一升级就容易出问题。
+
+**MenuBarPulse** 把「**超紧凑常驻系统监控（默认 `169pt`）**」和「**按需零权限应用图标折叠**」融合进一个纯 **Swift + AppKit** 原生应用——无 Electron、无 SwiftUI 运行时开销、零第三方依赖、**0 内存泄漏**。
+
+---
+
+## 界面预览
+
+### 毛玻璃仪表盘（`NSPopover`）—— 概览与原生 `NSSwitch` 设置（浅色 / 深色）
+
+<p align="center">
+  <img src="docs/assets/dashboard-zh.png" width="100%" alt="MenuBarPulse 中文仪表盘预览（浅色与深色）" />
+</p>
+
+### 极致紧凑状态栏样式（默认仅 `169pt`）
+
+<p align="center">
+  <img src="docs/assets/menubar-showcase.png" width="460" alt="MenuBarPulse 状态栏预览" />
+</p>
+
+> *上图依次展示：默认单条浅色（`169pt`）、深色放电（`-5.2W`）、高负载着色提醒（`15%`）、充电中（`+38W`）、可选 GPU 模块（`200pt`）以及英文模式 `Hold` / `Full` 充电上限状态。*
+
+---
+
+## 实测表现
+
+在 Apple M5（`macOS 27.2`，Release `v1.2.0`）上的实测数据：
+
+| 指标 | 实测值 |
+| :--- | :--- |
+| **应用整包体积** | `808 KB`（可执行文件 `480 KB` + 图标 `273 KB` + 4 语言包） |
+| **发布压缩包（`.zip`）** | 约 `486 KB` |
+| **常驻内存（`footprint`）** | 约 `15 MB`（峰值 `16 MB`） |
+| **闲置 CPU 占用** | `0.0% – 0.7%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
+| **内存泄漏（`leaks`）** | `0 leaks for 0 total leaked bytes` |
+| **默认状态栏宽度** | `169.0 pt`（网速 + CPU/温度 + 内存 + 电池/功率） |
+| **系统权限要求** | **零权限**（无需辅助功能、屏幕录制或联网权限） |
+| **第三方依赖** | **零依赖** |
+
+---
+
+## 核心特性
+
+### 1. 超紧凑状态栏监控（始终常驻）
+- **实时网速** — 双行 `↑ / ↓` 等宽数字，自带 `< 512 B/s` 底噪归零防止无效重绘；支持**仅主网卡（默认路由，VPN `utun*` 自动回退物理网卡）**或**全部物理网卡**统计。
+- **CPU 与核心温度** — 实时负载 + Apple Silicon 核心温度（等间隔抽样最多 6 个传感器，4 秒节流读取）。
+- **内存状态** — 对齐活动监视器口径（`App + 联动 + 压缩`），默认**竖向微胶囊进度条 + 百分比 + 容量**，提供 4 种样式。
+- **电池与 SMC 秒级功耗** — 电池内显电量（带防遮挡镂空）+ 充电闪电 + **`AppleSMC` 2 秒实时功率**（支持 macOS 原生 80% 充电上限显示 `暂停` / `Hold`，充满显示 `满电` / `Full`）。
+- **可选模块** — 支持在设置中按需开启**磁盘读写（`R / W`）**和 **GPU 占用率（`IOAccelerator`）**，默认关闭以保住 `169pt` 极窄宽度。
+- **三种排布方式** — **紧凑单条**（最省空间）、**紧凑双块**（核心 + 电池）、**全部独立分块**（均可按住 `⌘` 自由拖动）。
+
+### 2. 零权限应用图标折叠（按需显隐）
+- 采用纯动态占位 `NSStatusItem` 原理，无私有 API、不弹屏幕录制或辅助功能授权。
+- 按住 `⌘` 将任意第三方应用图标拖到竖线 `|` 左侧，即可一键收起/展开。
+- 支持**点击切换**、**悬停自动展开**、**自动收起延时**（`5 / 10 / 30 秒`）以及**全局快捷键 `⌃⌥H`**。
+- 关闭折叠功能后，状态栏不残留任何占位图标。
+
+### 3. 原生毛玻璃仪表盘（`NSPopover`）
+- **概览页**：
+  - **60 点 CoreGraphics 实时折线图**（CPU / GPU / 内存 / 网速上下行双线），支持**鼠标悬停逐点读数**（垂直游标 + 数值与相对时间胶囊）。
+  - **每核心实时负载条**（悬停显示单核百分比），顶部副标题展示芯片型号与大小核拓扑（如 `Apple M5 · 10核 (4大+6能效)`）。
+  - **活动监视器同款三色分段内存条**（App / 联动 / 压缩）+ **Swap 用量** + **内存压力等级徽章**（正常 / 偏高 / 严重）。
+  - **主网卡与一键复制局域网 IPv4**，以及磁盘读写速率与本次累计吞吐。
+  - **电池健康度 %**、整机实时功耗（`PSTR`）、电源适配器瓦数、循环次数与预计时间。
+  - **Top 3 进程排行**（15 秒缓存按需采样、支持面板内原地重新采样、点击激活应用）；多进程应用（如微信、Electron 浏览器）通过 **`/usr/bin/footprint` 跨进程去重**，杜绝共享内存重复计算。
+- **设置页**：
+  - 采用 macOS 系统设置风格的原生 **`NSSwitch` 拨动开关**，连续调整**不会自动关闭面板**。
+  - 内置**实时语言切换**、排布/样式/单位/刷新率、折叠配置与开机自启（`SMAppService`）。
+
+### 4. 极低功耗与多语言排版精调
+- **按需轮询** — 未开启模块零轮询；GPU、Swap、内存压力、整机功耗与局域网 IP 仅在开启对应项或展开面板时读取。
+- **智能休眠与低电量降频** — 系统休眠、息屏、锁屏、切换用户时自动暂停；开启系统低电量模式自动将采样间隔放宽一倍。
+- **4 语言与中文字号光学优化** — 内置 **简体中文**、**繁體中文**、**English**、**日本語**，专门针对中日韩字符调整了状态栏与控件字号比例，避免中文显得臃肿。
+
+---
+
+## 系统要求
+
+- **macOS 14.0（Sonoma）** 及以上版本
+- 推荐 **Apple Silicon**（以获取核心温度、`AppleSMC` 实时功率与 GPU 占用）
+- **Xcode 16+**（仅源码编译时需要）
+
+---
+
+## 安装方式
+
+### 方式一：直接下载发布包（推荐）
+
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.2.0-macos.zip`。
+2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
+3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
+
+```zsh
+xattr -cr /Applications/MenuBarPulse.app
+open /Applications/MenuBarPulse.app
+```
+
+### 方式二：源码一键编译安装
+
+```zsh
+git clone https://github.com/ht7850142/MenuBarPulse.git
+cd MenuBarPulse
+./scripts/install.sh
+```
+
+`install.sh` 会自动编译精简 Release 包（`-Osize -disable-reflection-metadata -dead_strip`），将旧版备份至 `Backups/MenuBarPulse.previous.zip`，原子交换安装到 `/Applications/MenuBarPulse.app`（启动失败自动回退），并清理 `dist/MenuBarPulse.app` 确保聚焦搜索仅保留唯一结果。
+
+如需打包带 SHA-256 校验码的版本发布压缩包：
+
+```zsh
+./scripts/package_release.sh
+```
+
+> **关于 Mac App Store**：由于工具需要读取实时 `AppleSMC` 功耗、`IOHID` 温度传感器与跨进程 `footprint` 内存去重，受限于 App Store 沙盒规则，目前采用 GitHub 开源直发模式。
+
+---
+
+## 使用与快捷键
+
+| 操作 | 效果 |
+| :--- | :--- |
+| **左键点击**任意监控项 | 打开/收起毛玻璃仪表盘（概览 / 设置） |
+| **右键点击**（或 `⌃` + 点击） | 打开原生快捷右键菜单 |
+| **按住 `⌘` 拖动** | 调整监控模块顺序，或将其他应用图标拖到 `\|` 左侧折叠 |
+| **点击 `‹ / ›`**（或按 `⌃⌥H`） | 展开 / 收起被折叠的应用图标 |
+| **悬停在折线图 / 核心条上** | 查看历史某秒精确数值 / 单核占用率 |
+| **点击局域网 IPv4 地址** | 一键复制到剪贴板 |
+| **点击 Top 3 进程行** | 切换激活该应用（后台进程则打开活动监视器） |
+
+---
+
+## 零权限架构与底层 API
+
+| 指标 | macOS 原生 API | 采样策略 |
+| :--- | :--- | :--- |
+| **CPU 总负载 / 单核负载** | `host_processor_info(PROCESSOR_CPU_LOAD_INFO)` | `1 / 2 / 3 秒` 可选 |
+| **CPU 核心温度** | `IOHIDEventSystemClient`（最多 6 个核心传感器） | `≥ 4 秒` 节流 |
+| **GPU 利用率与显存** | `IOAccelerator` `PerformanceStatistics` | 仅开启模块或展开面板时 |
+| **内存 / Swap / 内存压力** | `host_statistics64`、`vm.swapusage`、`kern.memorystatus_vm_pressure_level` | 常规每秒；Swap/压力按需读取 |
+| **实时网速 / 主网卡 / IP** | `sysctl(NET_RT_IFLIST2)`、`SCDynamicStore`、`getifaddrs` | `1 / 2 / 3 秒`；IP 展开时读取 |
+| **磁盘读写速率** | `IOBlockStorageDriver` `Statistics` | 仅开启模块或展开面板时 |
+| **电池 / 健康度 / 功率** | `AppleSmartBattery` + `AppleSMC`（`B0AV` / `B0AC` / `PSTR`） | `≥ 2 秒`；健康度 `≥ 30 秒`；`PSTR` 按需 |
+| **去重内存 Top 3 排行** | `proc_pid_rusage` + `/usr/bin/footprint`（并发预采） | 展开时懒加载（15 秒缓存） |
+| **全局快捷键（`⌃⌥H`）** | Carbon `RegisterEventHotKey` | 零轮询 |
+| **开机自动启动** | `SMAppService.mainApp` | 事件驱动 |
+
+---
+
+## 多语言与贡献翻译
+
+所有界面文案集中于 `Resources/<语言代码>.lproj/Localizable.strings`：
+
+| 语言 | 文件路径 |
+| :--- | :--- |
+| English（源语言） | `Resources/en.lproj/Localizable.strings` |
+| 简体中文 | `Resources/zh-Hans.lproj/Localizable.strings` |
+| 繁體中文 | `Resources/zh-Hant.lproj/Localizable.strings` |
+| 日本語 | `Resources/ja.lproj/Localizable.strings` |
+
+欢迎 PR 补全或新增其他语言：复制 `en.lproj/Localizable.strings` 翻译 value（保留 key 和 `%d`/`%@`/`%.1f` 占位符），本地运行 `plutil -lint` 与 `xcrun swift test` 即可自动校验全语言键一致性。
+
+---
+
+## 开发与验证
+
+```zsh
+# 校验 Info.plist 与全部多语言字符串文件
+plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
+
+# 运行全部 23 项 Swift Testing 单元测试
+xcrun swift test
+
+# 自检原子安装与失败回退逻辑
+xcrun swift "$PWD/scripts/install_app.swift" --self-test
+
+# 主动探针采样（核验传感器与去重排行）
+/Applications/MenuBarPulse.app/Contents/MacOS/MenuBarPulse --probe
+
+# Debug 专用无头 Retina UI 预览渲染
+xcrun swift build
+.build/debug/MenuBarPulse --render-png /tmp/menubar.png
+.build/debug/MenuBarPulse --render-popover-png /tmp/popover-zh.png --lang zh-Hans
+.build/debug/MenuBarPulse --render-popover-png /tmp/popover-en.png --lang en
+```
+
+---
+
+## 开源协议
+
+基于 [MIT License](LICENSE) 开源。Copyright © 2026 [ht7850142](https://github.com/ht7850142)。

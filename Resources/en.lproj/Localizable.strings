@@ -1,0 +1,253 @@
+/* Language */
+"lang.system" = "Follow System";
+
+/* Common */
+"common.ok" = "OK";
+"common.got_it" = "Got It";
+"common.quit" = "Quit";
+"common.reset" = "Reset";
+"common.none" = "None";
+
+/* Preferences - Layout */
+"layout.merged" = "Compact Single Bar (Minimal Width)";
+"layout.dual" = "Dual Block (Core + Battery)";
+"layout.split" = "Split Modules (⌘-Drag Each)";
+"layout.merged.short" = "Single";
+"layout.dual.short" = "Dual";
+"layout.split.short" = "Split";
+
+/* Preferences - Memory Style */
+"memstyle.bar_pct_bytes" = "Bar + Percent + Size";
+"memstyle.bar_pct" = "Bar + Percent";
+"memstyle.pct" = "Percent (62%)";
+"memstyle.bytes" = "Used Size (12.4G)";
+
+/* Preferences - Battery Style */
+"batstyle.pct_power" = "Battery % + Bolt & Watts";
+"batstyle.icon_pct" = "Battery % + Bolt";
+"batstyle.power_only" = "Watts Only";
+
+/* Preferences - Units & Appearance */
+"speed.bytes" = "Bytes (K / M / G)";
+"speed.bits" = "Bits (Kb / Mb / Gb)";
+"speed.bytes.short" = "Bytes";
+"speed.bits.short" = "Bits";
+"temp.celsius" = "Celsius (°C)";
+"temp.fahrenheit" = "Fahrenheit (°F)";
+"appearance.mono" = "Monochrome (System)";
+"appearance.pressure" = "Highlight High Load";
+"appearance.mono.short" = "Mono";
+"appearance.pressure.short" = "Alert Color";
+
+/* Preferences - Collapse */
+"collapse.icon.chevron" = "Arrow ‹ / ›";
+"collapse.icon.ellipsis" = "Dots ••• / ›";
+"collapse.delay.manual" = "Manual (No Auto-Collapse)";
+"collapse.delay.seconds" = "Auto-Collapse After %ds";
+
+/* Preferences - Network Scope */
+"netscope.primary" = "Primary Interface (Default Route)";
+"netscope.all" = "All Physical Interfaces";
+"netscope.primary.short" = "Primary";
+"netscope.all.short" = "All";
+
+/* Status Bar Battery Compact */
+"battery.full" = "Full";
+"battery.hold" = "Hold";
+
+/* Time Formatting */
+"time.hours_mins" = "%dh %dm";
+"time.mins" = "%dm";
+
+/* CPU Topology */
+"cpu.topology.pe" = "%d cores (%dP+%dE)";
+"cpu.topology.single" = "%d cores";
+"cpu.core_tooltip" = "Core %d: %d%%";
+
+/* Memory Pressure */
+"mem.pressure.normal" = "Normal";
+"mem.pressure.warn" = "Warn";
+"mem.pressure.critical" = "High";
+
+/* Tooltips */
+"slot.tooltip.merged" = "MenuBarPulse · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.core" = "Core Monitors (Net / Disk / CPU / GPU / Mem) · Click: Dashboard";
+"slot.tooltip.network" = "Network Speed · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.disk" = "Disk I/O · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.cpu" = "CPU & Temp · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.gpu" = "GPU Usage · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.memory" = "Memory Usage · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.battery" = "Battery & Power · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"collapse.tooltip.toggle" = "Click: Expand / Collapse Icons · Right-click: Dashboard";
+"collapse.tooltip.separator" = "⌘-Drag menu bar icons left of this line to collapse them";
+"collapse.a11y.toggle" = "Toggle Menu Bar Collapse";
+
+/* Popover Header & Tabs */
+"tab.overview" = "Overview";
+"tab.settings" = "Settings";
+"subtitle.low_power" = " · Low Power";
+
+/* Overview Cards */
+"card.cpu" = "CPU";
+"card.gpu" = "GPU";
+"card.memory" = "Memory";
+"card.network" = "Network";
+"card.disk" = "Disk";
+"card.processes" = "Processes";
+
+"cpu.split" = "User %d%% · Sys %d%%";
+"gpu.mem" = "VRAM %@";
+"gpu.render" = "Render %d%%";
+"gpu.unavailable" = "N/A";
+"mem.breakdown" = "App %@ · Wired %@ · Comp %@";
+"mem.swap" = "Swap %@";
+"net.primary_badge" = "Main %@";
+"net.no_conn" = "Offline";
+"net.ip_tooltip" = "Click to copy LAN IPv4 address";
+"net.copied" = "Copied %@";
+"disk.rw" = "R %@/s · W %@/s";
+
+"bat.none.title" = "AC Power (No Battery)";
+"bat.none.detail" = "Desktop power mode";
+"bat.state.charging" = "Charging";
+"bat.state.full" = "Full";
+"bat.state.hold" = "AC · Hold";
+"bat.state.battery" = "On Battery";
+"bat.sys_watts" = "Sys %.1fW";
+"bat.health" = "Health %d%%";
+"bat.cycles" = "%d cyc";
+"bat.to_full" = "%@ to full";
+"bat.remaining" = "%@ left";
+"bat.adapter" = "%dW AC";
+"bat.loading" = "Reading battery…";
+
+"proc.loading" = "Sampling processes…";
+"proc.sampling" = "Sampling";
+"proc.just_now" = "Just now";
+"proc.seconds_ago" = "%ds ago";
+"proc.top_cpu" = "Top CPU";
+"proc.top_mem" = "Top Memory (Dedup)";
+"proc.refresh_tooltip" = "Resample now (keeps popover open)";
+"proc.am_tooltip" = "Open Activity Monitor";
+"proc.activate_tooltip" = "Click to focus \"%@\"";
+"proc.none_cpu" = "No heavy CPU processes";
+"proc.none_data" = "No data";
+"proc.incomplete" = "Some items could not be verified; reopen to retry";
+
+/* Hover Scrub */
+"spark.ago_now" = "Now";
+"spark.ago_sec" = "-%ds";
+
+/* Footer */
+"footer.self_mem" = "Self %.1f MB";
+"footer.expand_icons" = "Expand";
+"footer.collapse_icons" = "Collapse";
+
+/* Settings Tab */
+"settings.modules" = "Menu Bar Modules";
+"settings.mod.network" = "Network";
+"settings.mod.disk" = "Disk I/O";
+"settings.mod.cpu" = "CPU Usage";
+"settings.mod.cpu_temp" = "CPU Temp";
+"settings.mod.gpu" = "GPU Usage";
+"settings.mod.memory" = "Memory";
+"settings.mod.battery" = "Battery (Power & %)";
+
+"settings.layout_style" = "Layout & Style";
+"settings.row.layout" = "Layout";
+"settings.row.mem_style" = "Memory";
+"settings.row.bat_style" = "Battery";
+"settings.row.appearance" = "Color";
+
+"settings.sampling_units" = "Sampling & Units";
+"settings.row.net_scope" = "Interface";
+"settings.row.speed_unit" = "Speed Unit";
+"settings.row.temp_unit" = "Temp Unit";
+"settings.row.refresh" = "Interval";
+"settings.refresh_sec" = "%ds";
+
+"settings.collapse" = "Icon Collapsing";
+"settings.collapse.enable" = "Enable Collapsing (drag icons left of |)";
+"settings.collapse.hover" = "Hover to Expand";
+"settings.collapse.hotkey" = "Hotkey ⌃⌥H";
+"settings.row.icon_style" = "Button";
+"settings.row.auto_collapse" = "Auto-Hide";
+"settings.btn.reset_pos" = "Reset Pos";
+"settings.btn.help" = "Guide";
+"settings.btn.sys_bar" = "System Bar";
+
+"settings.general" = "General";
+"settings.row.language" = "Language";
+"settings.launch_at_login" = "Launch at Login";
+
+/* Context Menu */
+"menu.header.cpu" = "CPU & Temperature";
+"menu.header.memory" = "Memory";
+"menu.header.network" = "Network";
+"menu.header.disk" = "Disk I/O";
+"menu.header.battery" = "Battery & Power";
+"menu.header.monitors" = "Modules";
+"menu.header.layout" = "Layout";
+"menu.header.netscope" = "Network Scope";
+"menu.header.batstyle" = "Battery Style";
+"menu.header.memstyle" = "Memory Style";
+"menu.header.units" = "Units";
+"menu.header.appearance" = "Appearance & Interval";
+"menu.header.collapse_mode" = "Collapse Mode";
+"menu.header.interaction" = "Interaction";
+"menu.header.collapse_icon" = "Button Style";
+"menu.header.top_cpu" = "Top 3 CPU (Weighted Avg)";
+"menu.header.top_mem" = "Top 3 Memory (Dedup)";
+"menu.header.top_mem_age" = "Top 3 Memory (Dedup · %ds ago)";
+
+"menu.cpu.summary" = "CPU %d%% · Temp %@";
+"menu.cpu.summary_gpu" = "CPU %d%% · Temp %@ · GPU %d%%";
+"menu.cpu.detail" = "   User %d%% · Sys %d%% · Peak %@";
+"menu.mem.summary" = "Used %@ / %@ (%d%% · Pressure %@)";
+"menu.mem.detail" = "   App %@ · Wired %@ · Comp %@ · Swap %@";
+"menu.net.no_iface" = "No active physical NIC";
+"menu.net.primary_tag" = "%@ (Main)";
+"menu.net.detail" = "   NIC %@%@ · Total ↓%@ ↑%@";
+"menu.disk.speed" = "Read %@   Write %@";
+"menu.disk.detail" = "   Total Read %@ · Write %@";
+"menu.bat.none" = "No built-in battery (AC)";
+"menu.bat.none_detail" = "   Desktop or no battery info";
+"menu.bat.summary" = "Battery %d%% · %@ (%@)";
+"menu.bat.cycles" = "%d cycles";
+"menu.bat.adapter" = "Adapter %dW";
+
+"menu.top_proc" = "Top Processes (Top 3)";
+"menu.resample" = "Resample Now";
+"menu.open_am" = "Open Activity Monitor…";
+"menu.expand_icons" = "Expand Hidden Icons";
+"menu.collapse_icons" = "Collapse Left Icons";
+"menu.display_settings" = "Live Monitors (Always On)";
+"menu.collapse_settings" = "Icon Collapsing (On Demand)";
+"menu.show_network" = "Show Network Speed";
+"menu.show_disk" = "Show Disk I/O";
+"menu.show_cpu" = "Show CPU Usage";
+"menu.show_cpu_temp" = "Show CPU Temperature";
+"menu.show_gpu" = "Show GPU Usage";
+"menu.show_memory" = "Show Memory";
+"menu.show_battery" = "Show Battery";
+"menu.restore_defaults" = "Restore Default Monitors";
+"menu.unit.speed" = "Speed: %@";
+"menu.unit.temp" = "Temp: %@";
+"menu.refresh_every" = "Refresh every %ds";
+"menu.collapse.enable" = "Enable Icon Collapsing";
+"menu.collapse.hover" = "Hover Button to Expand";
+"menu.collapse.hotkey" = "Global Hotkey (⌃⌥H)";
+"menu.collapse.reset" = "Reset Default Positions";
+"menu.collapse.sys" = "Open System Menu Bar Settings…";
+"menu.collapse.help" = "How to Collapse Other Apps…";
+"menu.collapse.tip" = "⌘-Drag apps left of | to hide; monitors can also be ⌘-dragged";
+"menu.self_mem" = "Self memory footprint: %.1f MB";
+"menu.quit" = "Quit MenuBarPulse";
+
+/* Alerts */
+"alert.help.title" = "How to Collapse Menu Bar Icons";
+"alert.help.body" = "1. Click the toggle button (‹ / ›) to expand and reveal the vertical bar (|).\n2. Hold ⌘ (Command) and drag any app icons you want to hide to the left of (|). You can also ⌘-drag monitor modules (especially in Dual or Split mode).\n3. Click the toggle button again to collapse everything left of (|) while keeping monitors always visible.";
+"alert.hotkey.title" = "Hotkey ⌃⌥H Unavailable";
+"alert.hotkey.body" = "This shortcut may already be used by another app. Global Hotkey has been turned off automatically.";
+"alert.login.title" = "Unable to Update Launch at Login";
+"alert.login.body" = "Move MenuBarPulse.app into /Applications and try again.\n\nSystem error: %@";
