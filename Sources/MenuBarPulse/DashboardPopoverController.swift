@@ -226,6 +226,8 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private var rootView: NSVisualEffectView?
     private var tabSegment: NSSegmentedControl?
     private var subtitleLabel: NSTextField?
+    private var headerDividerView: NSView?
+    private var footerDividerView: NSView?
     private var overviewContainer: NSView?
     private var settingsContainer: NSScrollView?
     private var currentTab: Int = 0
@@ -294,10 +296,11 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private var languagePopUp: NSPopUpButton?
     private var loginSwitch: NSSwitch?
 
-    // Click-to-close debounce
+    // Click-to-close debounce & idle teardown
     private weak var lastAnchorButton: NSStatusBarButton?
     private var lastClosedUptime: TimeInterval = 0
     private var ipResetWorkItem: DispatchWorkItem?
+    private var idleUnloadWorkItem: DispatchWorkItem?
     private var cachedIPAddress: String?
     private var showingCopiedIP = false
     private let chipName: String = SystemMetricsSampler.chipDisplayName()
@@ -354,21 +357,104 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     func reloadLocalization() {
         guard rootView != nil else { return }
         let savedTab = currentTab
-        monitorSwitches.removeAll()
-        topCPURows.removeAll()
-        topMemRows.removeAll()
-        rootView = nil
+        unloadViews()
         ensureViewLoaded()
-        syncSettingsUI()
         updateFooterFootprint()
         if let snapshot = snapshotProvider?(), let history = historyProvider?() {
             update(snapshot: snapshot, history: history, isCollapsed: isCollapsedProvider?() ?? false)
         }
         rebuildTopProcessesUI()
         switchTab(savedTab)
+        syncSettingsUI()
+    }
+
+    func unloadViewsIfClosed() {
+        guard !popover.isShown else { return }
+        unloadViews()
+    }
+
+    private func unloadViews() {
+        idleUnloadWorkItem?.cancel()
+        idleUnloadWorkItem = nil
+        ipResetWorkItem?.cancel()
+        ipResetWorkItem = nil
+        showingCopiedIP = false
+
+        popover.contentViewController = nil
+        rootView = nil
+        tabSegment = nil
+        subtitleLabel = nil
+        headerDividerView = nil
+        footerDividerView = nil
+        overviewContainer = nil
+        settingsContainer = nil
+
+        cpuPercentLabel = nil
+        cpuTempLabel = nil
+        cpuSplitLabel = nil
+        cpuSparkline = nil
+        coreBarsView = nil
+
+        gpuDivider = nil
+        gpuSectionView = nil
+        gpuPercentLabel = nil
+        gpuTempLabel = nil
+        gpuMemLabel = nil
+        gpuSparkline = nil
+
+        memPressureBadge = nil
+        memSummaryLabel = nil
+        memBarView = nil
+        memBreakdownLabel = nil
+        memSwapLabel = nil
+        memSparkline = nil
+
+        netInterfaceBadge = nil
+        netIPButton = nil
+        netDownLabel = nil
+        netUpLabel = nil
+        netTotalLabel = nil
+        netSparkline = nil
+        diskTempLabel = nil
+        diskDetailLabel = nil
+        diskTotalLabel = nil
+
+        batteryIconView = nil
+        batteryTitleLabel = nil
+        batteryWattsLabel = nil
+        batteryDetailLabel = nil
+
+        topAgeLabel = nil
+        topStatusLabel = nil
+        topCPURows.removeAll()
+        topMemRows.removeAll()
+        topColumnsStack = nil
+
+        footerFootprintLabel = nil
+        footerCollapseButton = nil
+
+        monitorSwitches.removeAll()
+        restoreDefaultsButton = nil
+        layoutSegment = nil
+        memoryStylePopUp = nil
+        batteryStylePopUp = nil
+        appearanceSegment = nil
+        networkScopeSegment = nil
+        speedUnitSegment = nil
+        tempUnitSegment = nil
+        refreshSegment = nil
+        collapseEnableSwitch = nil
+        hoverExpandSwitch = nil
+        hotkeySwitch = nil
+        collapseIconSegment = nil
+        autoCollapsePopUp = nil
+        languagePopUp = nil
+        loginSwitch = nil
     }
 
     private func show(from button: NSStatusBarButton) {
+        idleUnloadWorkItem?.cancel()
+        idleUnloadWorkItem = nil
         ensureViewLoaded()
         lastAnchorButton = button
         popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverHeight)
@@ -393,6 +479,13 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         ipResetWorkItem?.cancel()
         ipResetWorkItem = nil
         showingCopiedIP = false
+        idleUnloadWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.popover.isShown else { return }
+            self.unloadViews()
+        }
+        idleUnloadWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
         onOpenChanged?(false)
     }
 
@@ -653,6 +746,8 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         guard rootView != nil else { return }
         let s = preferences.settings
         let hasBattery = preferences.hasBattery
+        footerCollapseButton?.isHidden = !s.collapseEnabled
+        guard settingsContainer != nil else { return }
 
         monitorSwitches["network"]?.state = s.showNetwork ? .on : .off
         monitorSwitches["disk"]?.state = s.showDiskIO ? .on : .off
@@ -782,14 +877,12 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         let header = buildHeaderView()
         let headerDivider = HairlineView()
         let overview = buildOverviewView()
-        let settings = buildSettingsView()
         let footerDivider = HairlineView()
         let footer = buildFooterView()
 
         visual.addSubview(header)
         visual.addSubview(headerDivider)
         visual.addSubview(overview)
-        visual.addSubview(settings)
         visual.addSubview(footerDivider)
         visual.addSubview(footer)
 
@@ -811,11 +904,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             overview.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
             overview.bottomAnchor.constraint(equalTo: footerDivider.topAnchor),
 
-            settings.topAnchor.constraint(equalTo: headerDivider.bottomAnchor),
-            settings.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
-            settings.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
-            settings.bottomAnchor.constraint(equalTo: footerDivider.topAnchor),
-
             footerDivider.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
             footerDivider.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
             footerDivider.bottomAnchor.constraint(equalTo: footer.topAnchor),
@@ -826,14 +914,34 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             footer.heightAnchor.constraint(equalToConstant: 32)
         ])
 
-        settings.isHidden = true
         rootView = visual
+        headerDividerView = headerDivider
+        footerDividerView = footerDivider
         overviewContainer = overview
-        settingsContainer = settings
+        settingsContainer = nil
 
         let vc = NSViewController()
         vc.view = visual
         popover.contentViewController = vc
+    }
+
+    private func ensureSettingsLoaded() {
+        guard settingsContainer == nil,
+              let visual = rootView,
+              let headerDivider = headerDividerView,
+              let footerDivider = footerDividerView else { return }
+
+        let settings = buildSettingsView()
+        visual.addSubview(settings)
+        NSLayoutConstraint.activate([
+            settings.topAnchor.constraint(equalTo: headerDivider.bottomAnchor),
+            settings.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
+            settings.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
+            settings.bottomAnchor.constraint(equalTo: footerDivider.topAnchor)
+        ])
+        settings.isHidden = (currentTab != 1)
+        settingsContainer = settings
+        syncSettingsUI()
     }
 
     private func buildHeaderView() -> NSView {
@@ -1467,6 +1575,9 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private func switchTab(_ index: Int) {
         currentTab = index
         tabSegment?.selectedSegment = index
+        if index == 1 {
+            ensureSettingsLoaded()
+        }
         overviewContainer?.isHidden = (index != 0)
         settingsContainer?.isHidden = (index != 1)
         if index == 0 {
@@ -1837,6 +1948,9 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     }
 
     #if DEBUG
+    var isViewLoadedForTesting: Bool { rootView != nil }
+    var isSettingsLoadedForTesting: Bool { settingsContainer != nil }
+
     func makeSnapshotView(
         tab: Int,
         snapshot: MetricsSnapshot,
@@ -1844,15 +1958,12 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         top: TopProcessesSnapshot,
         appearance: NSAppearance
     ) -> NSView {
-        monitorSwitches.removeAll()
-        topCPURows.removeAll()
-        topMemRows.removeAll()
-        rootView = nil
+        unloadViews()
         ensureViewLoaded()
+        switchTab(tab)
         syncSettingsUI()
         update(snapshot: snapshot, history: history, isCollapsed: false)
         setTopProcesses(top)
-        switchTab(tab)
         footerFootprintLabel?.stringValue = L10n.fmt("footer.self_mem", 15.0)
         let view = rootView!
         view.appearance = appearance

@@ -115,7 +115,7 @@ enum MonitorStatusRenderer {
 
     private struct AttrCacheKey: Hashable {
         let fontID: ObjectIdentifier
-        let tier: Int
+        let colorID: ObjectIdentifier
     }
 
     private static let barHeight: CGFloat = 22.0
@@ -124,8 +124,9 @@ enum MonitorStatusRenderer {
 
     private static let templatePrimaryColor: NSColor = .black
     private static let templateSecondaryColor: NSColor = NSColor.black.withAlphaComponent(0.68)
-    private static var templateAttrCache: [AttrCacheKey: [NSAttributedString.Key: Any]] = [:]
+    private static var attrCache: [AttrCacheKey: [NSAttributedString.Key: Any]] = [:]
     private static var measureAttrCache: [ObjectIdentifier: [NSAttributedString.Key: Any]] = [:]
+    private static let maxAttrCacheEntries = 128
 
     private static let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let arrowFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
@@ -425,18 +426,19 @@ enum MonitorStatusRenderer {
         modules: [MonitorModule],
         model: SlotRenderModel,
         settings: DisplaySettings,
-        appearance: NSAppearance?,
+        appearance: NSAppearance? = nil,
         scale: CGFloat
     ) -> NSImage {
         _ = scale
         let width = max(1.0, slotWidth(modules: modules, settings: settings))
         let size = NSSize(width: width, height: barHeight)
         let useDynamicColor = model.modules.contains { $0.alertTier != 0 }
-        let appearanceName = appearance?.bestMatch(from: [.darkAqua, .aqua])
+        let explicitAppearance = appearance?.bestMatch(from: [.darkAqua, .aqua]).flatMap { NSAppearance(named: $0) }
 
         let image = NSImage(size: size, flipped: false) { _ in
             MainActor.assumeIsolated {
                 let drawBody: @MainActor () -> Void = {
+                    let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                     let primaryColor: NSColor = useDynamicColor ? .labelColor : templatePrimaryColor
                     let secondaryColor: NSColor = useDynamicColor ? .secondaryLabelColor : templateSecondaryColor
                     let trackColor: NSColor = useDynamicColor
@@ -513,7 +515,7 @@ enum MonitorStatusRenderer {
                                 isExternal: isExternal,
                                 isTemplate: !useDynamicColor,
                                 alertTier: modModel.alertTier,
-                                isDark: appearanceName == .darkAqua,
+                                isDark: isDark,
                                 primaryColor: primaryColor,
                                 captionColor: secondaryColor,
                                 trackColor: trackColor,
@@ -532,7 +534,7 @@ enum MonitorStatusRenderer {
                     }
                 }
 
-                if useDynamicColor, let appearanceName, let resolved = NSAppearance(named: appearanceName) {
+                if useDynamicColor, let resolved = explicitAppearance {
                     resolved.performAsCurrentDrawingAppearance {
                         MainActor.assumeIsolated {
                             drawBody()
@@ -561,20 +563,15 @@ enum MonitorStatusRenderer {
     }
 
     private static func textAttributes(font: NSFont, color: NSColor) -> [NSAttributedString.Key: Any] {
-        let tier: Int
-        if color === templatePrimaryColor {
-            tier = 0
-        } else if color === templateSecondaryColor {
-            tier = 1
-        } else {
-            return [.font: font, .foregroundColor: color]
-        }
-        let key = AttrCacheKey(fontID: ObjectIdentifier(font), tier: tier)
-        if let cached = templateAttrCache[key] {
+        let key = AttrCacheKey(fontID: ObjectIdentifier(font), colorID: ObjectIdentifier(color))
+        if let cached = attrCache[key] {
             return cached
         }
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
-        templateAttrCache[key] = attrs
+        if attrCache.count >= maxAttrCacheEntries {
+            attrCache.removeAll(keepingCapacity: true)
+        }
+        attrCache[key] = attrs
         return attrs
     }
 

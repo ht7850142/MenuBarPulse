@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.1 — 2026-12-20
+
+### English
+- **Critical 100% CPU Hotfix**: Eliminated an AppKit `NSStatusItem` replicant redraw loop triggered when high-load color alerts (`pressureColor`) were active. AppKit temporarily toggles `effectiveAppearance` while snapshotting non-template status items, which previously re-fired KVO and forced continuous `button.image` replacement.
+- **Native Dynamic Status Bar Rendering**: Status bar images now resolve semantic colors and dark/light battery digit contrast directly against `NSAppearance.currentDrawing()` with bounded text-attribute caching — zero KVO listeners and zero feedback loops.
+- **Lower Idle Memory Footprint**: Lazy-loaded the Settings tab on demand and added a 30-second idle teardown for the closed popover view hierarchy, keeping background memory footprint around ~15–20 MB.
+
+### 简体中文
+- **严重 100% CPU 死循环紧急修复**：修复开启高负载着色（`pressureColor`）后触发的 AppKit `NSStatusItem` 副本快照死循环。此前 AppKit 为彩色图标生成快照时会临时切换 `effectiveAppearance`，反复触发 KVO 强制替换 `button.image`。
+- **原生动态绘制**：状态栏图标改为绘制时直接跟随 `NSAppearance.currentDrawing()` 解析语义色与深浅色电池内文字反色，并扩展文本属性缓存，彻底移除易引发循环的 KVO 监听。
+- **降低常驻内存开销**：设置页改为切换 Tab 时懒加载，弹窗关闭 30 秒后自动释放视图层级，常驻内存回落至约 15–20 MB。
+
+---
+
 ## v1.3.0 — 2026-12-20
 
 ### English

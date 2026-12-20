@@ -248,10 +248,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         barController.onSelectItem = { [weak self] item in
             self?.popoverController.toggle(from: item)
         }
-        barController.onAppearanceChanged = { [weak self] in
-            guard let self else { return }
-            self.barController.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
-        }
         barController.syncModules(settings: preferences.settings, hasBattery: hasBuiltInBattery)
 
         collapseManager = BarCollapseManager(

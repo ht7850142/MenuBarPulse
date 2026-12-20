@@ -5,17 +5,14 @@ import AppKit
 final class MonitorBarController {
     private struct RenderKey: Equatable {
         let model: MonitorStatusRenderer.SlotRenderModel
-        let appearanceName: String
         let scale: CGFloat
     }
 
     private var items: [MonitorSlot: NSStatusItem] = [:]
     private var slotModules: [MonitorSlot: [MonitorModule]] = [:]
     private var lastRenderKeys: [MonitorSlot: RenderKey] = [:]
-    private var appearanceObservations: [MonitorSlot: NSKeyValueObservation] = [:]
 
     var onSelectItem: ((NSStatusItem) -> Void)?
-    var onAppearanceChanged: (() -> Void)?
 
     var primaryItem: NSStatusItem? {
         for slot in MonitorSlot.allCases {
@@ -75,7 +72,6 @@ final class MonitorBarController {
         for slot in Array(items.keys) {
             removeSlot(slot)
         }
-        appearanceObservations.removeAll()
         items.removeAll()
         slotModules.removeAll()
         lastRenderKeys.removeAll()
@@ -102,7 +98,6 @@ final class MonitorBarController {
     }
 
     private func removeSlot(_ slot: MonitorSlot) {
-        appearanceObservations.removeValue(forKey: slot)?.invalidate()
         lastRenderKeys.removeValue(forKey: slot)
         slotModules.removeValue(forKey: slot)
         if let removed = items.removeValue(forKey: slot) {
@@ -122,18 +117,6 @@ final class MonitorBarController {
             button.target = self
             button.action = #selector(handleSlotClick(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-
-            // 监听每个按钮自身外观变化（壁纸明暗变化与系统深浅色切换都能立即响应）
-            appearanceObservations[slot] = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, let button = self.items[slot]?.button else { return }
-                    self.lastRenderKeys[slot] = nil
-                    if let cached = button.image, cached.isTemplate {
-                        return
-                    }
-                    self.onAppearanceChanged?()
-                }
-            }
         }
         return item
     }
@@ -147,11 +130,9 @@ final class MonitorBarController {
         force: Bool
     ) {
         let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snapshot, settings: settings)
-        let appearance = button.effectiveAppearance
         let scale = button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
         let key = RenderKey(
             model: model,
-            appearanceName: appearance.bestMatch(from: [.darkAqua, .aqua])?.rawValue ?? appearance.name.rawValue,
             scale: scale
         )
 
@@ -164,7 +145,7 @@ final class MonitorBarController {
             modules: modules,
             model: model,
             settings: settings,
-            appearance: appearance,
+            appearance: nil,
             scale: scale
         )
     }

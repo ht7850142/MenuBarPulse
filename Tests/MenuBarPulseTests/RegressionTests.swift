@@ -508,3 +508,90 @@ typealias Sampler = SystemMetricsSampler
         #expect(!hold.isEmpty && hold.count <= 6)
     }
 }
+
+@Test @MainActor func dynamicColorSlotAdaptsToLightAndDarkWithoutRebuildingImage() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    settings.appearanceStyle = .pressureColor
+    let modules: [MonitorModule] = [.network, .cpu, .memory, .battery]
+    let snap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.62, userRatio: 0.40, systemRatio: 0.22, temperatureCelsius: 55.0, peakTemperatureCelsius: 60.0, sensorCount: 4),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 40, wiredBytes: 15, compressedBytes: 15, cachedBytes: 10, usedBytes: 70, pressureLevel: 1),
+        network: .empty,
+        disk: .empty,
+        battery: BatterySnapshot(isPresent: true, watts: -6.0, systemWatts: nil, isCharging: false, externalConnected: false, fullyCharged: false, capacityPercent: 25, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0, temperatureCelsius: 30.0),
+        gpu: .empty
+    )
+    let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snap, settings: settings)
+    let image = MonitorStatusRenderer.renderSlot(modules: modules, model: model, settings: settings, appearance: nil, scale: 2.0)
+    #expect(!image.isTemplate)
+
+    func renderBytes(_ appearanceName: NSAppearance.Name) throws -> (Data, Int) {
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int((image.size.width * 2).rounded()),
+            pixelsHigh: Int((image.size.height * 2).rounded()),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ))
+        rep.size = image.size
+        let ctx = try #require(NSGraphicsContext(bitmapImageRep: rep))
+        let appearance = try #require(NSAppearance(named: appearanceName))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        appearance.performAsCurrentDrawingAppearance {
+            image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1.0)
+        }
+        ctx.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+
+        let ptr = try #require(rep.bitmapData)
+        let length = rep.bytesPerRow * rep.pixelsHigh
+        let data = Data(bytes: ptr, count: length)
+        var nonZeroAlpha = 0
+        var i = 3
+        while i < length {
+            if ptr[i] > 0 { nonZeroAlpha += 1 }
+            i += 4
+        }
+        return (data, nonZeroAlpha)
+    }
+
+    let (lightData, lightAlpha) = try renderBytes(.aqua)
+    let (darkData, darkAlpha) = try renderBytes(.darkAqua)
+    #expect(lightAlpha > 0)
+    #expect(darkAlpha > 0)
+    #expect(lightData != darkData)
+}
+
+@Test @MainActor func popoverLazySettingsAndIdleUnload() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let controller = DashboardPopoverController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
+    let aqua = try #require(NSAppearance(named: .aqua))
+
+    _ = controller.makeSnapshotView(tab: 0, snapshot: .empty, history: MetricsHistory(), top: .empty, appearance: aqua)
+    #expect(controller.isViewLoadedForTesting)
+    #expect(!controller.isSettingsLoadedForTesting)
+
+    _ = controller.makeSnapshotView(tab: 1, snapshot: .empty, history: MetricsHistory(), top: .empty, appearance: aqua)
+    #expect(controller.isViewLoadedForTesting)
+    #expect(controller.isSettingsLoadedForTesting)
+
+    controller.unloadViewsIfClosed()
+    #expect(!controller.isViewLoadedForTesting)
+    #expect(!controller.isSettingsLoadedForTesting)
+
+    // Safe no-ops after unload
+    controller.update(snapshot: .empty, history: MetricsHistory(), isCollapsed: false)
+    controller.syncSettingsUI()
+    controller.setTopProcesses(.empty)
+}
