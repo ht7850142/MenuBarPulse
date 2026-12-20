@@ -304,6 +304,8 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private var cachedIPAddress: String?
     private var showingCopiedIP = false
     private let chipName: String = SystemMetricsSampler.chipDisplayName()
+    private var cachedTopologySummary: String? = SystemMetricsSampler.cpuCoreTopologySummary()
+    private var lastBatteryIconName: String?
 
     var snapshotProvider: (() -> MetricsSnapshot)?
     var historyProvider: (() -> MetricsHistory)?
@@ -355,9 +357,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     }
 
     func reloadLocalization() {
+        cachedTopologySummary = SystemMetricsSampler.cpuCoreTopologySummary()
         guard rootView != nil else { return }
         let savedTab = currentTab
-        unloadViews()
+        unloadViews(detachContentController: false)
         ensureViewLoaded()
         updateFooterFootprint()
         if let snapshot = snapshotProvider?(), let history = historyProvider?() {
@@ -373,14 +376,17 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         unloadViews()
     }
 
-    private func unloadViews() {
+    private func unloadViews(detachContentController: Bool = true) {
         idleUnloadWorkItem?.cancel()
         idleUnloadWorkItem = nil
         ipResetWorkItem?.cancel()
         ipResetWorkItem = nil
         showingCopiedIP = false
+        lastBatteryIconName = nil
 
-        popover.contentViewController = nil
+        if detachContentController {
+            popover.contentViewController = nil
+        }
         rootView = nil
         tabSegment = nil
         subtitleLabel = nil
@@ -529,7 +535,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             : max(1, s.refreshInterval)
 
         var subtitleParts = [chipName]
-        if let topo = SystemMetricsSampler.cpuCoreTopologySummary() {
+        if let topo = cachedTopologySummary {
             subtitleParts.append(topo)
         }
         let lowPowerSuffix = ProcessInfo.processInfo.isLowPowerModeEnabled ? L10n.tr("subtitle.low_power") : ""
@@ -666,7 +672,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         // 4. Battery
         let bat = snapshot.battery
         if !bat.isPresent {
-            batteryIconView?.image = sfSymbol("powerplug", size: 13)
+            if lastBatteryIconName != "powerplug" {
+                batteryIconView?.image = sfSymbol("powerplug", size: 13)
+                lastBatteryIconName = "powerplug"
+            }
             batteryIconView?.contentTintColor = .secondaryLabelColor
             batteryTitleLabel?.stringValue = L10n.tr("bat.none.title")
             batteryWattsLabel?.stringValue = "AC"
@@ -697,7 +706,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
                     iconColor = .labelColor
                 }
             }
-            batteryIconView?.image = sfSymbol(iconName, size: 13)
+            if lastBatteryIconName != iconName {
+                batteryIconView?.image = sfSymbol(iconName, size: 13)
+                lastBatteryIconName = iconName
+            }
             batteryIconView?.contentTintColor = iconColor
             batteryTitleLabel?.stringValue = "\(bat.capacityPercent)% · \(stateText)"
             batteryWattsLabel?.stringValue = MetricsFormatter.formatCompactWatts(bat)

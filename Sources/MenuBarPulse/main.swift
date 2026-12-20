@@ -187,6 +187,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             let gap: CGFloat
             let dark: Bool
             let label: String
+            var bgColor: NSColor? = nil
         }
 
         let scale: CGFloat = 2.0
@@ -260,6 +261,35 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: label))
         }
 
+        // Exact reproduction of dark blue-gray translucent menu bar with SSD 46°C yellow alert & normal 80% AC battery
+        do {
+            var s = makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .pressureColor)
+            s.showGPU = true
+            s.showSSDTemp = true
+            s.showBatteryTemp = true
+            let snap = MetricsSnapshot(
+                cpu: CPUSnapshot(totalRatio: 0.14, userRatio: 0.10, systemRatio: 0.04, temperatureCelsius: 50.0, peakTemperatureCelsius: 52.0, sensorCount: 6),
+                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1),
+                network: NetworkSnapshot(uploadBytesPerSec: 464 * 1024, downloadBytesPerSec: 10 * 1024, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+                disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 46.0),
+                battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 26.0),
+                gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.36, rendererRatio: 0.36, tilerRatio: 0.18, inUseMemoryBytes: nil, modelName: "Apple M5")
+            )
+            let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+            let app = NSAppearance(named: .darkAqua)
+            let imgs = slots.reversed().map { slotInfo in
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: snap, settings: s)
+                return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+            }
+            rows.append(PreviewRow(
+                images: imgs,
+                gap: 0,
+                dark: true,
+                label: "repro-bluegray-ssd46-bat80",
+                bgColor: NSColor(calibratedRed: 77.0 / 255.0, green: 96.0 / 255.0, blue: 124.0 / 255.0, alpha: 1.0)
+            ))
+        }
+
         // English compact battery words ("Hold" / "Full") fit verification
         let prevLang = L10n.currentLanguage
         L10n.setLanguage(.en)
@@ -273,6 +303,35 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
                 return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
             }
             rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: label))
+        }
+
+        // Exact reproduction of dark blue-gray translucent menu bar with SSD 46°C yellow alert & normal 80% AC battery
+        do {
+            var s = makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .pressureColor)
+            s.showGPU = true
+            s.showSSDTemp = true
+            s.showBatteryTemp = true
+            let snap = MetricsSnapshot(
+                cpu: CPUSnapshot(totalRatio: 0.14, userRatio: 0.10, systemRatio: 0.04, temperatureCelsius: 50.0, peakTemperatureCelsius: 52.0, sensorCount: 6),
+                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1),
+                network: NetworkSnapshot(uploadBytesPerSec: 464 * 1024, downloadBytesPerSec: 10 * 1024, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+                disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 46.0),
+                battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 26.0),
+                gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.36, rendererRatio: 0.36, tilerRatio: 0.18, inUseMemoryBytes: nil, modelName: "Apple M5")
+            )
+            let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+            let app = NSAppearance(named: .darkAqua)
+            let imgs = slots.reversed().map { slotInfo in
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: snap, settings: s)
+                return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+            }
+            rows.append(PreviewRow(
+                images: imgs,
+                gap: 0,
+                dark: true,
+                label: "repro-bluegray-ssd46-bat80",
+                bgColor: NSColor(calibratedRed: 77.0 / 255.0, green: 96.0 / 255.0, blue: 124.0 / 255.0, alpha: 1.0)
+            ))
         }
         L10n.setLanguage(prevLang)
 
@@ -292,7 +351,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
         for (i, row) in rows.enumerated() {
             let y = canvasH - 4 - CGFloat(i + 1) * rowH + 2
-            (row.dark ? NSColor(white: 0.14, alpha: 1) : NSColor(white: 0.93, alpha: 1)).setFill()
+            (row.bgColor ?? (row.dark ? NSColor(white: 0.14, alpha: 1) : NSColor(white: 0.93, alpha: 1))).setFill()
             NSRect(x: 0, y: y - 2, width: canvasW, height: rowH).fill()
             var x: CGFloat = 12
             for img in row.images {

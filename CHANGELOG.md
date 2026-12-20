@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.2 — 2026-12-20
+
+### English
+- **Crisp Status Bar Captions in Alert Mode**: Replaced muddy `NSColor.secondaryLabelColor` with calibrated high-contrast ink singletons (`white 0.80` in Dark Mode, `black 0.74` in Light Mode) and bumped caption size to `7.2pt` so `CPU`, `CPU T`, `GPU`, `SSD`, `AC`, `BAT T`, arrows, and outlines stay sharp on translucent colored menu bars.
+- **Fixed Invisible Battery Percentage in Dark Mode**: When another module triggers a color alert (`isTemplate = false`), a normal unaccented battery now preserves transparent inner-digit cutout instead of drawing white digits on white fill.
+- **Audit Hardening**: Prevented `reloadLocalization()` from detaching `popover.contentViewController = nil` while open, guarded subprocess timeout `SIGKILL` against non-positive PIDs, avoided fabricating a `0%` battery snapshot when only `BAT T` is enabled, and cached per-second popover CPU topology & battery SF Symbol lookups.
+
+### 简体中文
+- **修复彩色告警模式下标题发灰模糊**：将非模板状态栏图标里的 `secondaryLabelColor` 替换为高对比度静态墨色常量（深色模式 `white 0.80`、浅色模式 `black 0.74`），并将标题字号微调至 `7.2pt`，确保 `CPU`、`CPU T`、`GPU`、`SSD`、`AC`、`BAT T` 与箭头/分隔线在蓝灰半透明菜单栏上清晰锐利。
+- **修复深色模式下电池 `80` 白底白字不可见**：当其他指标触发变色导致整个槽位切为非模板图时，正常状态的电池现在保留原生透明镂空数字，不再出现白底白字。
+- **代码全面审计加固**：修复弹窗打开状态下切换语言时 `contentViewController = nil` 的隐患、为超时 `SIGKILL` 增加 `pid > 0` 保护、避免仅开启 `BAT T` 时伪造 `0%` 电池状态，并缓存仪表盘每秒刷新的核心拓扑文本与电池 SF Symbol。
+
+---
+
 ## v1.3.1 — 2026-12-20
 
 ### English

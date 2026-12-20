@@ -123,14 +123,30 @@ enum MonitorStatusRenderer {
     private static let moduleGap: CGFloat = 5.0
 
     private static let templatePrimaryColor: NSColor = .black
-    private static let templateSecondaryColor: NSColor = NSColor.black.withAlphaComponent(0.68)
+    private static let templateSecondaryColor: NSColor = NSColor.black.withAlphaComponent(0.78)
+    private static let templateTrackColor: NSColor = NSColor.black.withAlphaComponent(0.22)
+    private static let templateDividerColor: NSColor = NSColor.black.withAlphaComponent(0.18)
+
+    private static let darkPrimaryColor: NSColor = NSColor(white: 1.0, alpha: 0.98)
+    private static let darkSecondaryColor: NSColor = NSColor(white: 1.0, alpha: 0.80)
+    private static let darkTrackColor: NSColor = NSColor(white: 1.0, alpha: 0.28)
+    private static let darkDividerColor: NSColor = NSColor(white: 1.0, alpha: 0.24)
+
+    private static let lightPrimaryColor: NSColor = NSColor(white: 0.0, alpha: 0.92)
+    private static let lightSecondaryColor: NSColor = NSColor(white: 0.0, alpha: 0.74)
+    private static let lightTrackColor: NSColor = NSColor(white: 0.0, alpha: 0.22)
+    private static let lightDividerColor: NSColor = NSColor(white: 0.0, alpha: 0.18)
+
+    private static let darkBatteryYellowDigitColor: NSColor = NSColor(white: 0.10, alpha: 1.0)
+    private static let whiteDigitColor: NSColor = .white
+
     private static var attrCache: [AttrCacheKey: [NSAttributedString.Key: Any]] = [:]
     private static var measureAttrCache: [ObjectIdentifier: [NSAttributedString.Key: Any]] = [:]
     private static let maxAttrCacheEntries = 128
 
     private static let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let arrowFont = NSFont.systemFont(ofSize: 8.0, weight: .semibold)
-    private static let captionFont = NSFont.systemFont(ofSize: 7.0, weight: .semibold)
+    private static let captionFont = NSFont.systemFont(ofSize: 7.2, weight: .semibold)
     private static let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let compactValueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
     private static let subValueFont = NSFont.monospacedDigitSystemFont(ofSize: 8.0, weight: .medium)
@@ -439,14 +455,18 @@ enum MonitorStatusRenderer {
             MainActor.assumeIsolated {
                 let drawBody: @MainActor () -> Void = {
                     let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    let primaryColor: NSColor = useDynamicColor ? .labelColor : templatePrimaryColor
-                    let secondaryColor: NSColor = useDynamicColor ? .secondaryLabelColor : templateSecondaryColor
+                    let primaryColor: NSColor = useDynamicColor
+                        ? (isDark ? darkPrimaryColor : lightPrimaryColor)
+                        : templatePrimaryColor
+                    let secondaryColor: NSColor = useDynamicColor
+                        ? (isDark ? darkSecondaryColor : lightSecondaryColor)
+                        : templateSecondaryColor
                     let trackColor: NSColor = useDynamicColor
-                        ? NSColor.labelColor.withAlphaComponent(0.20)
-                        : NSColor.black.withAlphaComponent(0.22)
+                        ? (isDark ? darkTrackColor : lightTrackColor)
+                        : templateTrackColor
                     let dividerColor: NSColor = useDynamicColor
-                        ? NSColor.labelColor.withAlphaComponent(0.16)
-                        : NSColor.black.withAlphaComponent(0.16)
+                        ? (isDark ? darkDividerColor : lightDividerColor)
+                        : templateDividerColor
 
                     var x = outerPadding
                     for (index, modModel) in model.modules.enumerated() {
@@ -766,7 +786,7 @@ enum MonitorStatusRenderer {
             let bodyRect = NSRect(x: rect.minX, y: (barHeight - bodyH) / 2.0, width: bodyW, height: bodyH)
             drawBatteryWithInnerPercent(
                 in: bodyRect, capGap: capGap, capWidth: capW, percent: percent,
-                isTemplate: isTemplate, alertTier: alertTier, isDark: isDark,
+                isTemplate: isTemplate, useAccent: useAccent, alertTier: alertTier, isDark: isDark,
                 outlineColor: captionColor, primaryColor: primaryColor, trackColor: trackColor, fillColor: fillColor
             )
 
@@ -786,7 +806,7 @@ enum MonitorStatusRenderer {
                 let bodyRect = NSRect(x: rect.minX, y: (barHeight - bodyH) / 2.0, width: bodyW, height: bodyH)
                 drawBatteryWithInnerPercent(
                     in: bodyRect, capGap: capGap, capWidth: capW, percent: percent,
-                    isTemplate: isTemplate, alertTier: alertTier, isDark: isDark,
+                    isTemplate: isTemplate, useAccent: useAccent, alertTier: alertTier, isDark: isDark,
                     outlineColor: captionColor, primaryColor: primaryColor, trackColor: trackColor, fillColor: fillColor
                 )
                 drawLightningBolt(
@@ -799,7 +819,7 @@ enum MonitorStatusRenderer {
                                       width: bodyW, height: bodyH)
                 drawBatteryWithInnerPercent(
                     in: bodyRect, capGap: capGap, capWidth: capW, percent: percent,
-                    isTemplate: isTemplate, alertTier: alertTier, isDark: isDark,
+                    isTemplate: isTemplate, useAccent: useAccent, alertTier: alertTier, isDark: isDark,
                     outlineColor: captionColor, primaryColor: primaryColor, trackColor: trackColor, fillColor: fillColor
                 )
             }
@@ -821,6 +841,7 @@ enum MonitorStatusRenderer {
         capWidth: CGFloat,
         percent: Int,
         isTemplate: Bool,
+        useAccent: Bool,
         alertTier: Int,
         isDark: Bool,
         outlineColor: NSColor,
@@ -857,7 +878,7 @@ enum MonitorStatusRenderer {
         // 3. 电池内数字：按整体归属绘制；仅当底槽数字确实压到进度条边缘时才加细镂空描边
         let font = percent >= 100 ? innerBatterySmallFont : innerBatteryFont
         let text = "\(percent)" as NSString
-        let textSize = text.size(withAttributes: [.font: font])
+        let textSize = text.size(withAttributes: measureAttributes(font: font))
         let origin = NSPoint(
             x: bodyRect.midX - textSize.width / 2.0,
             y: bodyRect.midY - textSize.height / 2.0 + 0.25
@@ -874,14 +895,14 @@ enum MonitorStatusRenderer {
             let onFill = fillW > 0 && centerX <= fillRect.maxX
 
             if onFill {
-                if isTemplate {
+                if isTemplate || !useAccent {
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current?.compositingOperation = .clear
-                    glyph.draw(at: glyphOrigin, withAttributes: [.font: font, .foregroundColor: NSColor.black])
+                    glyph.draw(at: glyphOrigin, withAttributes: textAttributes(font: font, color: templatePrimaryColor))
                     NSGraphicsContext.restoreGraphicsState()
                 } else {
-                    let digitColor: NSColor = (alertTier == 1 && isDark) ? NSColor(white: 0.12, alpha: 1.0) : .white
-                    glyph.draw(at: glyphOrigin, withAttributes: [.font: font, .foregroundColor: digitColor])
+                    let digitColor: NSColor = (alertTier == 1 && isDark) ? darkBatteryYellowDigitColor : whiteDigitColor
+                    glyph.draw(at: glyphOrigin, withAttributes: textAttributes(font: font, color: digitColor))
                 }
             } else {
                 let straddlesBoundary = fillW > 0
@@ -897,7 +918,7 @@ enum MonitorStatusRenderer {
                     ])
                     NSGraphicsContext.restoreGraphicsState()
                 }
-                glyph.draw(at: glyphOrigin, withAttributes: [.font: font, .foregroundColor: primaryColor])
+                glyph.draw(at: glyphOrigin, withAttributes: textAttributes(font: font, color: primaryColor))
             }
         }
         NSGraphicsContext.restoreGraphicsState()

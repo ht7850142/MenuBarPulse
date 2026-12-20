@@ -595,3 +595,95 @@ typealias Sampler = SystemMetricsSampler
     controller.syncSettingsUI()
     controller.setTopProcesses(.empty)
 }
+
+@Test @MainActor func coloredAlertKeepsCaptionsCrispAndBatteryDigitsVisible() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    settings.appearanceStyle = .pressureColor
+    settings.showNetwork = true
+    settings.showCPU = true
+    settings.showCPUTemp = true
+    settings.showGPU = true
+    settings.showSSDTemp = true
+    settings.showMemory = true
+    settings.showBattery = true
+    settings.showBatteryTemp = true
+
+    let modules: [MonitorModule] = [.network, .cpu, .cpuTemp, .gpu, .ssdTemp, .memory, .battery, .batteryTemp]
+    let snap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.14, userRatio: 0.10, systemRatio: 0.04, temperatureCelsius: 50.0, peakTemperatureCelsius: 52.0, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1),
+        network: NetworkSnapshot(uploadBytesPerSec: 464 * 1024, downloadBytesPerSec: 10 * 1024, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 46.0),
+        battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 26.0),
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.36, rendererRatio: 0.36, tilerRatio: 0.18, inUseMemoryBytes: nil, modelName: "Apple M5")
+    )
+    let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snap, settings: settings)
+    let dark = try #require(NSAppearance(named: .darkAqua))
+    let image = MonitorStatusRenderer.renderSlot(modules: modules, model: model, settings: settings, appearance: dark, scale: 2.0)
+    #expect(!image.isTemplate)
+
+    let scale = 2
+    let w = Int(image.size.width.rounded()) * scale
+    let h = Int(image.size.height.rounded()) * scale
+    let rep = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: w,
+        pixelsHigh: h,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .deviceRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+    ))
+    rep.size = image.size
+    let ctx = try #require(NSGraphicsContext(bitmapImageRep: rep))
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = ctx
+    // Dark blue-gray translucent menu bar background (#4d607c)
+    NSColor(calibratedRed: 77.0 / 255.0, green: 96.0 / 255.0, blue: 124.0 / 255.0, alpha: 1.0).setFill()
+    NSRect(origin: .zero, size: image.size).fill()
+    dark.performAsCurrentDrawingAppearance {
+        image.draw(in: NSRect(origin: .zero, size: image.size), from: .zero, operation: .sourceOver, fraction: 1.0)
+    }
+    ctx.flushGraphics()
+    NSGraphicsContext.restoreGraphicsState()
+
+    let ptr = try #require(rep.bitmapData)
+    let bpr = rep.bytesPerRow
+    func pixel(_ px: Int, _ pyFromTop: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+        let off = pyFromTop * bpr + px * 4
+        return (ptr[off], ptr[off + 1], ptr[off + 2])
+    }
+
+    // 1. Caption band for CPU / CPU T / GPU / SSD (x=42..165pt, y_top=2..10pt)
+    var maxCaptionLuma = 0
+    for py in (2 * scale)..<(10 * scale) {
+        for px in (42 * scale)..<(165 * scale) {
+            let p = pixel(px, py)
+            let minChannel = min(Int(p.r), min(Int(p.g), Int(p.b)))
+            if minChannel > maxCaptionLuma { maxCaptionLuma = minChannel }
+        }
+    }
+    #expect(maxCaptionLuma >= 195, "Expected crisp bright captions on dark menu bar, got min-channel peak \(maxCaptionLuma)")
+
+    // 2. Battery inner fill area (x=211..225pt, y_top=8..14pt) must contain BOTH white fill AND dark cutout digits
+    var brightFillCount = 0
+    var darkCutoutCount = 0
+    for py in (8 * scale)..<(14 * scale) {
+        for px in (211 * scale)..<(225 * scale) {
+            let p = pixel(px, py)
+            if p.r > 230 && p.g > 230 && p.b > 230 {
+                brightFillCount += 1
+            } else if p.r < 150 && p.g < 160 && p.b < 180 {
+                darkCutoutCount += 1
+            }
+        }
+    }
+    #expect(brightFillCount > 20, "Expected white battery fill pixels, got \(brightFillCount)")
+    #expect(darkCutoutCount > 15, "Expected transparent cutout pixels for battery digits '80', got \(darkCutoutCount)")
+}

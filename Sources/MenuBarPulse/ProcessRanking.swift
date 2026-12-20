@@ -219,7 +219,10 @@ extension SystemMetricsSampler {
         guard group.wait(timeout: deadline) == .success else {
             if child.isRunning { child.terminate() }
             if group.wait(timeout: .now() + .milliseconds(100)) == .timedOut, child.isRunning {
-                kill(child.processIdentifier, SIGKILL)
+                let pid = child.processIdentifier
+                if pid > 0 {
+                    kill(pid, SIGKILL)
+                }
             }
             return nil
         }

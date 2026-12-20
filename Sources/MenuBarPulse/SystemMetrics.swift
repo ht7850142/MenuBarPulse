@@ -1150,20 +1150,37 @@ final class SystemMetricsSampler {
                     temperatureCelsius: batTemp ?? raw.temperatureCelsius
                 )
             } else if let batTemp {
-                battery = BatterySnapshot(
-                    isPresent: true,
-                    watts: 0,
-                    systemWatts: nil,
-                    isCharging: false,
-                    externalConnected: false,
-                    fullyCharged: false,
-                    capacityPercent: 0,
-                    timeRemainingMinutes: nil,
-                    cycleCount: 0,
-                    adapterWatts: 0,
-                    healthPercent: nil,
-                    temperatureCelsius: batTemp
-                )
+                if let cached = lastBattery {
+                    battery = BatterySnapshot(
+                        isPresent: cached.isPresent,
+                        watts: cached.watts,
+                        systemWatts: cached.systemWatts,
+                        isCharging: cached.isCharging,
+                        externalConnected: cached.externalConnected,
+                        fullyCharged: cached.fullyCharged,
+                        capacityPercent: cached.capacityPercent,
+                        timeRemainingMinutes: cached.timeRemainingMinutes,
+                        cycleCount: cached.cycleCount,
+                        adapterWatts: cached.adapterWatts,
+                        healthPercent: cached.healthPercent,
+                        temperatureCelsius: batTemp
+                    )
+                } else {
+                    battery = BatterySnapshot(
+                        isPresent: false,
+                        watts: 0,
+                        systemWatts: nil,
+                        isCharging: false,
+                        externalConnected: false,
+                        fullyCharged: false,
+                        capacityPercent: 0,
+                        timeRemainingMinutes: nil,
+                        cycleCount: 0,
+                        adapterWatts: 0,
+                        healthPercent: nil,
+                        temperatureCelsius: batTemp
+                    )
+                }
             } else {
                 battery = .empty
             }
