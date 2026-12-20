@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![Bundle Size](https://img.shields.io/badge/Bundle-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![Bundle Size](https://img.shields.io/badge/Bundle-~764%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Permissions](https://img.shields.io/badge/Permissions-Zero-30D158)](#zero-permission-architecture)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 Most macOS menu bar tools force a trade-off: heavy monitoring suites consume significant memory and horizontal space on notched MacBooks, while icon managers often require Accessibility / Screen Recording permissions and break across macOS updates.
 
-**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`169pt` default)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, no third-party dependencies, and **0 memory leaks**.
+**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`196pt` default with split CPU & Temp tiles)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, no third-party dependencies, and **0 memory leaks**.
 
 ---
 
@@ -37,28 +37,28 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
   <img src="docs/assets/dashboard-en.png" width="100%" alt="MenuBarPulse Dashboard English (Light and Dark)" />
 </p>
 
-### Ultra-Compact Menu Bar Styles (`169pt` default)
+### Ultra-Compact Menu Bar & High-Load Color Alerts (`196pt` default)
 
 <p align="center">
-  <img src="docs/assets/menubar-showcase.png" width="460" alt="MenuBarPulse Menu Bar Showcase" />
+  <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse Menu Bar Showcase" />
 </p>
 
-> *Shown above: default single-bar light (`169pt`), dark discharging (`-5.2W`), high-load color alert (`15%`), charging (`+38W`), optional GPU module (`200pt`), and English `Hold` / `Full` battery limit indicators.*
+> *Shown above: normal monochrome (`196pt`), amber warning (`62% / 68°C / 70% / 25%`), orange high load (`82% / 84°C / 80% / 15%`), red critical (`95% / 94°C / 92% / 8%`), active charging (`+38W`), full sensor strip (`GPU`, `GPU T`, `SSD`, `BAT T`), and English `Hold` status.*
 
 ---
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.2`, Release build `v1.2.0`):
+Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 
 | Metric | Value |
 | :--- | :--- |
-| **App Bundle Size** | `808 KB` (executable `480 KB` + icon `273 KB` + 4 `.lproj` bundles) |
-| **Release Archive (`.zip`)** | `~486 KB` |
-| **Idle Memory (`footprint`)** | `~15 MB` (peak `16 MB`) |
+| **App Bundle Size** | `764 KB` (executable `448 KB` + icon `273 KB` + 4 `.lproj` bundles) |
+| **Release Archive (`.zip`)** | `~469 KB` |
+| **Idle Memory (`footprint`)** | `~15 MB` idle (`~47 MB` after opening popover glass & charts) |
 | **Idle CPU Usage** | `0.0% – 0.7%` (pauses to `0%` on sleep / lock / display off) |
 | **Memory Leaks (`leaks`)** | `0 leaks for 0 total leaked bytes` |
-| **Default Menu Bar Width** | `169.0 pt` (Network + CPU & Temp + Memory + Battery & Watts) |
+| **Default Menu Bar Width** | `196.0 pt` (Network + `CPU` + `CPU T` + Memory + Battery & Watts) |
 | **Permissions Required** | **None** (zero Accessibility, Screen Recording, or network access) |
 | **Third-Party Dependencies** | **Zero** |
 
@@ -68,10 +68,22 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.2.0`):
 
 ### 1. Compact Menu Bar Monitor (Always Visible)
 - **Network Speed** — Real-time `↑ / ↓` throughput with `< 512 B/s` idle noise floor (prevents pointless redraws). Filter to **primary default-route interface** (with graceful fallback when routed through VPN `utun*`) or **all physical interfaces**.
-- **CPU & Die Temperature** — Total CPU load + Apple Silicon thermal reading (capped at 6 evenly spaced sensors, throttled every 4s).
+- **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile (capped at 6 evenly spaced sensors, throttled every 4s).
 - **Memory** — Activity Monitor formula (`App + Wired + Compressed`) with **vertical pill bar + `%` + `GB`** (4 display styles available).
 - **Battery & Live SMC Wattage** — Inner percentage inside a crisp battery silhouette + charging bolt + **2s real-time `AppleSMC` wattage** (`Hold` on macOS 80% charge limit / `Full` when charged / `-W` discharging / `+W` charging).
-- **Optional Modules** — Toggle **Disk I/O** (`R / W`) and **GPU Utilization** (`IOAccelerator`), both off by default to preserve the `169pt` width.
+- **Optional Modules (5×2 Settings Grid)** — Toggle **Disk I/O** (`R / W`), **GPU Usage** (`GPU`), **GPU Temp** (`GPU T`), **SSD Temp** (`SSD`), and **Battery Temp** (`BAT T`), all off by default.
+- **High-Load Color Alerts (Normal = Clean Monochrome)** — Stays crisp monochrome during normal use and tints metric text/bars automatically when load rises:
+
+| Metric | Normal (Mono) | Amber (Yellow) | Orange | Red |
+| :--- | :--- | :--- | :--- | :--- |
+| **CPU / GPU Usage** | `< 50%` | `50% – 74%` | `75% – 89%` | `≥ 90%` |
+| **Memory Usage** | `< 65%` | `65% – 77%` | `78% – 87%` / Warn | `≥ 88%` / High |
+| **Battery (Discharging)** | `> 30%` | `21% – 30%` | `11% – 20%` | `≤ 10%` |
+| **CPU / GPU Temp** | `< 65°C` | `65 – 74°C` | `75 – 89°C` | `≥ 90°C` |
+| **SSD Temp** | `< 45°C` | `45 – 54°C` | `55 – 69°C` | `≥ 70°C` |
+| **Battery Temp** | `< 35°C` | `35 – 37°C` | `38 – 44°C` | `≥ 45°C` |
+
+> *Active charging highlights the battery icon and watts in green; `Monochrome` mode is always available in Settings.*
 - **3 Layout Modes** — **Single Bar** (minimal spacing), **Dual Block** (Core + Battery), or **Split Modules** (each `⌘`-draggable).
 
 ### 2. Zero-Permission Icon Collapser (On Demand)
@@ -111,7 +123,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.2.0`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.2.0-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.3.0-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -144,8 +156,7 @@ To build a versioned release archive with SHA-256 checksum:
 
 | Action | Result |
 | :--- | :--- |
-| **Left-click** any monitor item | Toggle frosted-glass Dashboard (`Overview` / `Settings`) |
-| **Right-click** (or `⌃`-click) | Open native quick context menu |
+| **Click or Right-click** any monitor item | Toggle unified frosted-glass Dashboard (`Overview` / `Settings`) |
 | **Hold `⌘` + drag** | Rearrange monitors or drag third-party icons left of `\|` to collapse |
 | **Click `‹ / ›` button** (or press `⌃⌥H`) | Expand / collapse hidden menu bar icons |
 | **Hover over sparklines / core bars** | Scrub exact historical value + seconds ago / single-core load |
@@ -195,7 +206,7 @@ To add or improve a translation:
 # Validate Info.plist and all localization files
 plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
 
-# Run all 23 Swift Testing unit tests
+# Run all 24 Swift Testing unit tests
 xcrun swift test
 
 # Test atomic installer rollback logic

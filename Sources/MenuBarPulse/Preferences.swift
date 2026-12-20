@@ -149,6 +149,9 @@ struct DisplaySettings: Equatable, Sendable {
     var showCPU: Bool
     var showCPUTemp: Bool
     var showGPU: Bool
+    var showGPUTemp: Bool = false
+    var showSSDTemp: Bool = false
+    var showBatteryTemp: Bool = false
     var showMemory: Bool
     var showBattery: Bool
     var memoryStyle: MemoryStyle
@@ -168,11 +171,15 @@ struct DisplaySettings: Equatable, Sendable {
     var language: AppLanguage = .system
 
     func hasAnyMonitorVisible(hasBattery: Bool) -> Bool {
-        showNetwork || showDiskIO || showCPU || showCPUTemp || showGPU || showMemory || (showBattery && hasBattery)
+        showNetwork || showDiskIO || showCPU || showCPUTemp || showGPU || showGPUTemp || showSSDTemp || showMemory || ((showBattery || showBatteryTemp) && hasBattery)
+    }
+
+    var hasAnyTempVisible: Bool {
+        showCPUTemp || showGPUTemp || showSSDTemp || showBatteryTemp
     }
 
     var usesDefaultMonitors: Bool {
-        showNetwork && !showDiskIO && showCPU && showCPUTemp && !showGPU && showMemory && showBattery
+        showNetwork && !showDiskIO && showCPU && showCPUTemp && !showGPU && !showGPUTemp && !showSSDTemp && !showBatteryTemp && showMemory && showBattery
     }
 
     mutating func restoreDefaultMonitors() {
@@ -181,6 +188,9 @@ struct DisplaySettings: Equatable, Sendable {
         showCPU = true
         showCPUTemp = true
         showGPU = false
+        showGPUTemp = false
+        showSSDTemp = false
+        showBatteryTemp = false
         showMemory = true
         showBattery = true
     }
@@ -197,7 +207,7 @@ struct DisplaySettings: Equatable, Sendable {
 final class PreferencesStore {
     static let autoCollapseOptions: [Int] = [0, 5, 10, 30]
     static let refreshIntervalOptions: [Int] = [1, 2, 3]
-    private static let currentPrefsVersion = 3
+    private static let currentPrefsVersion = 4
 
     private enum Keys {
         static let prefsVersion = "mbp.prefsVersion"
@@ -208,6 +218,9 @@ final class PreferencesStore {
         static let showCPU = "mbp.showCPU"
         static let showCPUTemp = "mbp.showCPUTemp"
         static let showGPU = "mbp.showGPU"
+        static let showGPUTemp = "mbp.showGPUTemp"
+        static let showSSDTemp = "mbp.showSSDTemp"
+        static let showBatteryTemp = "mbp.showBatteryTemp"
         static let showMemory = "mbp.showMemory"
         static let showBattery = "mbp.showBattery"
         static let memoryStyle = "mbp.memoryStyle"
@@ -248,6 +261,9 @@ final class PreferencesStore {
             if currentMem == nil || currentMem == MemoryStyle.barAndPercentage.rawValue {
                 defaults.set(MemoryStyle.barPercentAndBytes.rawValue, forKey: Keys.memoryStyle)
             }
+        }
+        if savedVersion < 4 {
+            defaults.set(AppearanceStyle.pressureColor.rawValue, forKey: Keys.appearanceStyle)
             defaults.set(Self.currentPrefsVersion, forKey: Keys.prefsVersion)
         }
 
@@ -256,6 +272,9 @@ final class PreferencesStore {
         let showCPU = defaults.object(forKey: Keys.showCPU) == nil ? true : defaults.bool(forKey: Keys.showCPU)
         let showCPUTemp = defaults.object(forKey: Keys.showCPUTemp) == nil ? true : defaults.bool(forKey: Keys.showCPUTemp)
         let showGPU = defaults.object(forKey: Keys.showGPU) == nil ? false : defaults.bool(forKey: Keys.showGPU)
+        let showGPUTemp = defaults.object(forKey: Keys.showGPUTemp) == nil ? false : defaults.bool(forKey: Keys.showGPUTemp)
+        let showSSDTemp = defaults.object(forKey: Keys.showSSDTemp) == nil ? false : defaults.bool(forKey: Keys.showSSDTemp)
+        let showBatteryTemp = defaults.object(forKey: Keys.showBatteryTemp) == nil ? false : defaults.bool(forKey: Keys.showBatteryTemp)
         let showMemory = defaults.object(forKey: Keys.showMemory) == nil ? true : defaults.bool(forKey: Keys.showMemory)
         let showBattery = defaults.object(forKey: Keys.showBattery) == nil ? true : defaults.bool(forKey: Keys.showBattery)
 
@@ -265,7 +284,7 @@ final class PreferencesStore {
         let networkScope = defaults.string(forKey: Keys.networkScope).flatMap(NetworkScope.init(rawValue:)) ?? .primary
         let speedUnit = defaults.string(forKey: Keys.speedUnit).flatMap(SpeedUnit.init(rawValue:)) ?? .bytes
         let tempUnit = defaults.string(forKey: Keys.tempUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .celsius
-        let appearanceStyle = defaults.string(forKey: Keys.appearanceStyle).flatMap(AppearanceStyle.init(rawValue:)) ?? .monochrome
+        let appearanceStyle = defaults.string(forKey: Keys.appearanceStyle).flatMap(AppearanceStyle.init(rawValue:)) ?? .pressureColor
 
         let collapseEnabled = defaults.object(forKey: Keys.collapseEnabled) == nil ? true : defaults.bool(forKey: Keys.collapseEnabled)
         let isCollapsed = defaults.object(forKey: Keys.isCollapsed) == nil ? false : defaults.bool(forKey: Keys.isCollapsed)
@@ -299,6 +318,9 @@ final class PreferencesStore {
             showCPU: showCPU,
             showCPUTemp: showCPUTemp,
             showGPU: showGPU,
+            showGPUTemp: showGPUTemp,
+            showSSDTemp: showSSDTemp,
+            showBatteryTemp: showBatteryTemp,
             showMemory: showMemory,
             showBattery: showBattery,
             memoryStyle: memoryStyle,
@@ -327,6 +349,9 @@ final class PreferencesStore {
         defaults.set(settings.showCPU, forKey: Keys.showCPU)
         defaults.set(settings.showCPUTemp, forKey: Keys.showCPUTemp)
         defaults.set(settings.showGPU, forKey: Keys.showGPU)
+        defaults.set(settings.showGPUTemp, forKey: Keys.showGPUTemp)
+        defaults.set(settings.showSSDTemp, forKey: Keys.showSSDTemp)
+        defaults.set(settings.showBatteryTemp, forKey: Keys.showBatteryTemp)
         defaults.set(settings.showMemory, forKey: Keys.showMemory)
         defaults.set(settings.showBattery, forKey: Keys.showBattery)
         defaults.set(settings.memoryStyle.rawValue, forKey: Keys.memoryStyle)

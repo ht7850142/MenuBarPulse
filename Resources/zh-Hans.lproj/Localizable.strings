@@ -70,14 +70,18 @@
 "mem.pressure.critical" = "严重";
 
 /* Tooltips */
-"slot.tooltip.merged" = "MenuBarPulse 实时监控 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.core" = "核心监控（网速 / 磁盘 / CPU / GPU / 内存）· 左键仪表盘";
-"slot.tooltip.network" = "实时网速 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.disk" = "磁盘读写 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.cpu" = "CPU 与温度 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.gpu" = "GPU 占用 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.memory" = "内存占用 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
-"slot.tooltip.battery" = "电池与供电 · 左键仪表盘 · 右键菜单 · ⌘ 拖动";
+"slot.tooltip.merged" = "MenuBarPulse 实时监控 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.core" = "核心监控（网速 / 磁盘 / CPU / GPU / 内存）· 点击仪表盘";
+"slot.tooltip.network" = "实时网速 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.disk" = "磁盘读写 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.cpu" = "CPU 占用 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.cpu_temp" = "CPU 温度 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.gpu" = "GPU 占用 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.gpu_temp" = "GPU 温度 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.ssd_temp" = "硬盘温度 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.memory" = "内存占用 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.battery" = "电池与供电 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.battery_temp" = "电池温度 · 点击仪表盘 · ⌘ 拖动";
 "collapse.tooltip.toggle" = "左键展开/收起状态栏图标 · 右键打开仪表盘";
 "collapse.tooltip.separator" = "按住 ⌘ 将要折叠的应用图标直接拖到此竖线左侧";
 "collapse.a11y.toggle" = "切换状态栏折叠";
@@ -96,6 +100,7 @@
 "card.processes" = "进程排行";
 
 "cpu.split" = "用户 %d%% · 系统 %d%%";
+"cpu.peak_tooltip" = "峰值 %@ · %d 个传感器";
 "gpu.mem" = "显存 %@";
 "gpu.render" = "渲染 %d%%";
 "gpu.unavailable" = "暂不可用";
@@ -150,8 +155,11 @@
 "settings.mod.cpu" = "CPU 占用";
 "settings.mod.cpu_temp" = "CPU 温度";
 "settings.mod.gpu" = "GPU 占用";
+"settings.mod.gpu_temp" = "GPU 温度";
+"settings.mod.ssd_temp" = "硬盘温度";
 "settings.mod.memory" = "内存占用";
-"settings.mod.battery" = "电池状态（含功率与电量）";
+"settings.mod.battery" = "电池状态";
+"settings.mod.battery_temp" = "电池温度";
 
 "settings.layout_style" = "排布与样式";
 "settings.row.layout" = "排列方式";
@@ -179,70 +187,6 @@
 "settings.general" = "通用";
 "settings.row.language" = "界面语言";
 "settings.launch_at_login" = "开机自动启动";
-
-/* Context Menu */
-"menu.header.cpu" = "CPU 与温度";
-"menu.header.memory" = "内存状态";
-"menu.header.network" = "网络流量";
-"menu.header.disk" = "磁盘读写";
-"menu.header.battery" = "电池与供电";
-"menu.header.monitors" = "显示指标";
-"menu.header.layout" = "排列方式";
-"menu.header.netscope" = "网络统计范围";
-"menu.header.batstyle" = "电池样式";
-"menu.header.memstyle" = "内存样式";
-"menu.header.units" = "单位设置";
-"menu.header.appearance" = "外观与刷新";
-"menu.header.collapse_mode" = "收起方式";
-"menu.header.interaction" = "交互增强";
-"menu.header.collapse_icon" = "折叠按钮样式";
-"menu.header.top_cpu" = "CPU 占用前三（近期加权平均）";
-"menu.header.top_mem" = "内存前三（可读取应用，已去重）";
-"menu.header.top_mem_age" = "内存前三（已去重 · %d秒前）";
-
-"menu.cpu.summary" = "CPU %d%% · 温度 %@";
-"menu.cpu.summary_gpu" = "CPU %d%% · 温度 %@ · GPU %d%%";
-"menu.cpu.detail" = "   用户 %d%% · 系统 %d%% · 峰值 %@";
-"menu.mem.summary" = "已用 %@ / %@（%d%% · 压力%@）";
-"menu.mem.detail" = "   App %@ · 联动 %@ · 压缩 %@ · Swap %@";
-"menu.net.no_iface" = "无活跃物理网卡";
-"menu.net.primary_tag" = "%@(主)";
-"menu.net.detail" = "   网卡 %@%@ · 累计 ↓%@ ↑%@";
-"menu.disk.speed" = "读 %@   写 %@";
-"menu.disk.detail" = "   累计 读 %@ · 写 %@";
-"menu.bat.none" = "未检测到内置电池（外接电源）";
-"menu.bat.none_detail" = "   台式机或无电池信息";
-"menu.bat.summary" = "电量 %d%% · %@（%@）";
-"menu.bat.cycles" = "循环 %d 次";
-"menu.bat.adapter" = "电源 %dW";
-
-"menu.top_proc" = "进程占用排行 (Top 3)";
-"menu.resample" = "立即重新采样";
-"menu.open_am" = "打开活动监视器…";
-"menu.expand_icons" = "展开隐藏的应用图标";
-"menu.collapse_icons" = "收起左侧应用图标";
-"menu.display_settings" = "实时监控（常显示）";
-"menu.collapse_settings" = "应用折叠（按需显隐）";
-"menu.show_network" = "显示网速";
-"menu.show_disk" = "显示磁盘读写";
-"menu.show_cpu" = "显示 CPU 占用";
-"menu.show_cpu_temp" = "显示 CPU 温度";
-"menu.show_gpu" = "显示 GPU 占用";
-"menu.show_memory" = "显示内存";
-"menu.show_battery" = "显示电池状态";
-"menu.restore_defaults" = "恢复默认显示";
-"menu.unit.speed" = "网速：%@";
-"menu.unit.temp" = "温度：%@";
-"menu.refresh_every" = "每 %d 秒刷新";
-"menu.collapse.enable" = "启用折叠功能";
-"menu.collapse.hover" = "悬停按钮自动展开";
-"menu.collapse.hotkey" = "全局快捷键切换 (⌃⌥H)";
-"menu.collapse.reset" = "重置图标默认排列";
-"menu.collapse.sys" = "打开系统「菜单栏」设置…";
-"menu.collapse.help" = "如何把其他应用折进来…";
-"menu.collapse.tip" = "按住 ⌘ 将要折叠的应用拖到 | 左侧；监控条也可按住 ⌘ 拖动位置";
-"menu.self_mem" = "本工具自身内存占用约 %.1f MB";
-"menu.quit" = "退出 MenuBarPulse";
 
 /* Alerts */
 "alert.help.title" = "如何自由折叠其他应用图标";

@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.0 — 2026-12-20
+
+### English
+- **Split CPU & Multi-Sensor Temperatures**: Refactored `CPU` into a clean two-line tile matching `GPU`, split `CPU T` into its own toggleable module, and added optional zero-permission **GPU Temp (`GPU T`)**, **SSD Temp (`SSD`)**, and **Battery Temp (`BAT T`)** via `IOHIDEventSystemClient` / `AppleSMC`.
+- **Unified Left & Right Click Dashboard**: Both left-click and right-click now open the same frosted-glass `NSPopover` (`Overview` + symmetrical 5×2 `NSSwitch` `Settings`). Added CPU peak temperature tooltip, removed redundant `StatusMenuController`, and pruned unused `menu.*` localization strings.
+- **4-Tier High-Load Color Alerts (Normal = Monochrome)**: Keeps default crisp monochrome during normal use, and automatically tints elevated metrics **Amber Yellow → Orange → Red** (with dark-charcoal inner digits on bright yellow battery fill in Dark Mode, green when charging, and throttled `kern.memorystatus_vm_pressure_level` polling). Enabled by default; switchable back to `Mono` in Settings.
+
+### 简体中文
+- **CPU 双行统一与多传感器温度**：`CPU` 改为与 `GPU` 一致的双行排版，`CPU T` 拆为独立开关模块；新增零权限可选 **GPU 温度（`GPU T`）**、**硬盘温度（`SSD`）** 与 **电池温度（`BAT T`）**。
+- **左右键菜单彻底统一**：左键、右键统一打开同一个毛玻璃 `NSPopover` 仪表盘（概览 + 5×2 对称 `NSSwitch` 设置网格）；补齐 CPU 峰值温度悬停提示，移除冗余旧菜单及无用词条。
+- **4 档高负载字体着色（正常保持原样）**：低负载保持干净单色，偏高变**琥珀黄**、高负载变**橙**、危急变**红**（充电中为绿，深色模式下 25% 黄色电池内字自动切为深炭灰保证清晰度），后台节流读取内存压力等级；默认开启，设置页可随时切回「单色」。
+
+---
+
 ## v1.2.0 — 2026-12-20
 
 ### English

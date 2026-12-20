@@ -70,14 +70,18 @@
 "mem.pressure.critical" = "逼迫";
 
 /* Tooltips */
-"slot.tooltip.merged" = "MenuBarPulse · 左クリック: ダッシュボード · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.core" = "コア監視（通信 / ディスク / CPU / GPU / メモリ）· 左クリックで詳細";
-"slot.tooltip.network" = "通信速度 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.disk" = "ディスク I/O · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.cpu" = "CPUと温度 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.gpu" = "GPU使用率 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.memory" = "メモリ使用量 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
-"slot.tooltip.battery" = "バッテリーと電力 · 左クリック: 詳細 · 右クリック: メニュー · ⌘ドラッグ";
+"slot.tooltip.merged" = "MenuBarPulse · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.core" = "コア監視（通信 / ディスク / CPU / GPU / メモリ）· クリックで詳細";
+"slot.tooltip.network" = "通信速度 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.disk" = "ディスク I/O · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.cpu" = "CPU使用率 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.cpu_temp" = "CPU温度 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.gpu" = "GPU使用率 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.gpu_temp" = "GPU温度 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.ssd_temp" = "SSD温度 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.memory" = "メモリ使用量 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.battery" = "バッテリーと電力 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.battery_temp" = "バッテリー温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "collapse.tooltip.toggle" = "左クリック: 開閉 · 右クリック: ダッシュボード";
 "collapse.tooltip.separator" = "⌘ドラッグで折りたたむアイコンをこの線の左に配置";
 "collapse.a11y.toggle" = "メニューバーの折りたたみを切り替え";
@@ -96,6 +100,7 @@
 "card.processes" = "プロセス";
 
 "cpu.split" = "ユーザー %d%% · システム %d%%";
+"cpu.peak_tooltip" = "ピーク %@ · %d センサー";
 "gpu.mem" = "VRAM %@";
 "gpu.render" = "描画 %d%%";
 "gpu.unavailable" = "利用不可";
@@ -150,8 +155,11 @@
 "settings.mod.cpu" = "CPU使用率";
 "settings.mod.cpu_temp" = "CPU温度";
 "settings.mod.gpu" = "GPU使用率";
+"settings.mod.gpu_temp" = "GPU温度";
+"settings.mod.ssd_temp" = "SSD温度";
 "settings.mod.memory" = "メモリ";
-"settings.mod.battery" = "バッテリー（電力・残量）";
+"settings.mod.battery" = "バッテリー";
+"settings.mod.battery_temp" = "電池温度";
 
 "settings.layout_style" = "配置とスタイル";
 "settings.row.layout" = "配置モード";
@@ -179,70 +187,6 @@
 "settings.general" = "一般";
 "settings.row.language" = "表示言語";
 "settings.launch_at_login" = "ログイン時に起動";
-
-/* Context Menu */
-"menu.header.cpu" = "CPUと温度";
-"menu.header.memory" = "メモリ";
-"menu.header.network" = "ネットワーク";
-"menu.header.disk" = "ディスク I/O";
-"menu.header.battery" = "バッテリーと電力";
-"menu.header.monitors" = "表示モジュール";
-"menu.header.layout" = "配置モード";
-"menu.header.netscope" = "NIC対象範囲";
-"menu.header.batstyle" = "バッテリー表示";
-"menu.header.memstyle" = "メモリ表示";
-"menu.header.units" = "単位設定";
-"menu.header.appearance" = "配色と更新間隔";
-"menu.header.collapse_mode" = "収納タイミング";
-"menu.header.interaction" = "操作オプション";
-"menu.header.collapse_icon" = "ボタン形状";
-"menu.header.top_cpu" = "CPU 上位3（加重平均）";
-"menu.header.top_mem" = "メモリ 上位3（重複除去）";
-"menu.header.top_mem_age" = "メモリ 上位3（重複除去 · %d秒前）";
-
-"menu.cpu.summary" = "CPU %d%% · 温度 %@";
-"menu.cpu.summary_gpu" = "CPU %d%% · 温度 %@ · GPU %d%%";
-"menu.cpu.detail" = "   ユーザー %d%% · システム %d%% · ピーク %@";
-"menu.mem.summary" = "使用 %@ / %@（%d%% · プレッシャー%@）";
-"menu.mem.detail" = "   App %@ · 確保 %@ · 圧縮 %@ · Swap %@";
-"menu.net.no_iface" = "有効な物理NICなし";
-"menu.net.primary_tag" = "%@(主)";
-"menu.net.detail" = "   NIC %@%@ · 累計 ↓%@ ↑%@";
-"menu.disk.speed" = "読込 %@   書込 %@";
-"menu.disk.detail" = "   累計 読込 %@ · 書込 %@";
-"menu.bat.none" = "内蔵バッテリーなし（AC電源）";
-"menu.bat.none_detail" = "   デスクトップまたは情報なし";
-"menu.bat.summary" = "残量 %d%% · %@（%@）";
-"menu.bat.cycles" = "充放電 %d 回";
-"menu.bat.adapter" = "アダプタ %dW";
-
-"menu.top_proc" = "プロセス占有ランキング (Top 3)";
-"menu.resample" = "今すぐ再取得";
-"menu.open_am" = "アクティビティモニタを開く…";
-"menu.expand_icons" = "非表示アイコンを展開";
-"menu.collapse_icons" = "左側のアイコンを折りたたむ";
-"menu.display_settings" = "リアルタイム監視（常時表示）";
-"menu.collapse_settings" = "アイコン折りたたみ（必要時）";
-"menu.show_network" = "通信速度を表示";
-"menu.show_disk" = "ディスク I/O を表示";
-"menu.show_cpu" = "CPU使用率を表示";
-"menu.show_cpu_temp" = "CPU温度を表示";
-"menu.show_gpu" = "GPU使用率を表示";
-"menu.show_memory" = "メモリを表示";
-"menu.show_battery" = "バッテリーを表示";
-"menu.restore_defaults" = "初期表示に戻す";
-"menu.unit.speed" = "速度：%@";
-"menu.unit.temp" = "温度：%@";
-"menu.refresh_every" = "%d秒ごとに更新";
-"menu.collapse.enable" = "折りたたみを有効にする";
-"menu.collapse.hover" = "ホバーで自動展開";
-"menu.collapse.hotkey" = "グローバルショートカット (⌃⌥H)";
-"menu.collapse.reset" = "アイコン配置をリセット";
-"menu.collapse.sys" = "システムの「メニューバー」設定…";
-"menu.collapse.help" = "他アプリの折りたたみ方法…";
-"menu.collapse.tip" = "⌘ドラッグで | の左に隠せます（監視バーも ⌘ 移動可）";
-"menu.self_mem" = "本アプリのメモリ使用量: 約 %.1f MB";
-"menu.quit" = "MenuBarPulse を終了";
 
 /* Alerts */
 "alert.help.title" = "他アプリのアイコンを折りたたむ方法";

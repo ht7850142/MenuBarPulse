@@ -120,28 +120,20 @@ typealias Sampler = SystemMetricsSampler
     #expect(restored.settings.collapseEnabled)
 }
 
-@Test @MainActor func lazyRankingAndMenuReopen() throws {
+@Test @MainActor func popoverLazyRankingAndReopen() throws {
     let suite = "local.MenuBarPulse.tests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let menu = StatusMenuController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
+    let controller = DashboardPopoverController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
     var requests = 0
-    menu.onRequestTopProcesses = { requests += 1 }
-    menu.menuWillOpen(menu.mainMenu)
-    #expect(requests == 0)
-    let submenu = try #require(menu.mainMenu.items.first { $0.submenu === menu.topProcessesMenu }?.submenu)
-    #expect(submenu.delegate === menu)
-    menu.menuWillOpen(submenu)
+    controller.onRequestTopProcesses = { requests += 1 }
+    controller.triggerRankingIfNeeded()
     #expect(requests == 1)
-    menu.menuDidClose(submenu)
-    menu.menuDidClose(menu.mainMenu)
-    menu.setTopProcesses(.init(topCPU: [], topMemory: [.init(name: "验证", cpuPercent: 0, memoryBytes: 1073741824)]))
-    menu.menuWillOpen(menu.mainMenu)
-    menu.menuWillOpen(submenu)
+    controller.setTopProcesses(.init(topCPU: [], topMemory: [.init(name: "验证", cpuPercent: 0, memoryBytes: 1_073_741_824)]))
+    controller.triggerRankingIfNeeded()
     #expect(requests == 1)
-    #expect(submenu.items.contains { $0.title.contains("1.00 GB") })
-    menu.menuDidClose(submenu)
-    menu.menuDidClose(menu.mainMenu)
+    controller.refreshTopProcessesNow()
+    #expect(requests == 2)
 }
 
 @Test func interfaceNamesAndTruncatedMessages() {
@@ -335,29 +327,108 @@ typealias Sampler = SystemMetricsSampler
     defer { defaults.removePersistentDomain(forName: suite) }
     var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
     #expect(!settings.showGPU)
+    #expect(!settings.showGPUTemp)
+    #expect(!settings.showSSDTemp)
+    #expect(!settings.showBatteryTemp)
 
-    let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .memory, .battery], settings: settings)
-    #expect(defaultWidth == 169.0)
+    // Split CPU (26pt) matches GPU (26pt); CPU Temp is its own independent tile (28pt)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.cpu, settings: settings) == 26.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.gpu, settings: settings) == 26.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.cpuTemp, settings: settings) == 28.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.gpuTemp, settings: settings) == 28.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.ssdTemp, settings: settings) == 28.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.batteryTemp, settings: settings) == 28.0)
+
+    let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: settings)
+    #expect(defaultWidth == 196.0)
 
     settings.showGPU = true
     settings.appearanceStyle = .pressureColor
-    let gpuWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .gpu, .memory, .battery], settings: settings)
-    #expect(gpuWidth == 200.0)
+    let gpuWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .gpu, .memory, .battery], settings: settings)
+    #expect(gpuWidth == 227.0)
 
-    let warnSnap = MetricsSnapshot(
-        cpu: .empty, memory: .empty, network: .empty, disk: .empty, battery: .empty,
-        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.78, rendererRatio: 0.78, tilerRatio: 0.4, inUseMemoryBytes: nil, modelName: nil)
+    let normalSnap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.22, userRatio: 0.15, systemRatio: 0.07, temperatureCelsius: 38.0, peakTemperatureCelsius: 42.0, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 1),
+        network: .empty,
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 32.0),
+        battery: BatterySnapshot(isPresent: true, watts: -4.0, systemWatts: nil, isCharging: false, externalConnected: false, fullyCharged: false, capacityPercent: 78, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0, temperatureCelsius: 26.0),
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.20, rendererRatio: 0.20, tilerRatio: 0.1, inUseMemoryBytes: nil, modelName: nil, temperatureCelsius: 36.0)
     )
-    let warnModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: warnSnap, settings: settings)
-    #expect(warnModel.alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpu, snapshot: normalSnap, settings: settings).alertTier == 0)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: normalSnap, settings: settings).alertTier == 0)
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: normalSnap, settings: settings).alertTier == 0)
+    #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: normalSnap, settings: settings).alertTier == 0)
+
+    let yellowSnap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.62, userRatio: 0.4, systemRatio: 0.22, temperatureCelsius: 68.0, peakTemperatureCelsius: 72.0, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 40, wiredBytes: 15, compressedBytes: 15, cachedBytes: 10, usedBytes: 70, pressureLevel: 1),
+        network: .empty,
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 48.0),
+        battery: BatterySnapshot(isPresent: true, watts: -6.0, systemWatts: nil, isCharging: false, externalConnected: false, fullyCharged: false, capacityPercent: 25, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0, temperatureCelsius: 36.0),
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.58, rendererRatio: 0.58, tilerRatio: 0.3, inUseMemoryBytes: nil, modelName: nil, temperatureCelsius: 68.0)
+    )
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpu, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpuTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
+
+    let orangeSnap = MetricsSnapshot(
+        cpu: CPUSnapshot(totalRatio: 0.80, userRatio: 0.6, systemRatio: 0.2, temperatureCelsius: 80.0, peakTemperatureCelsius: 84.0, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 2),
+        network: .empty,
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 58.0),
+        battery: BatterySnapshot(isPresent: true, watts: -8.0, systemWatts: nil, isCharging: false, externalConnected: false, fullyCharged: false, capacityPercent: 15, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0, temperatureCelsius: 40.0),
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.78, rendererRatio: 0.78, tilerRatio: 0.4, inUseMemoryBytes: nil, modelName: nil, temperatureCelsius: 78.0)
+    )
+    let warnModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: orangeSnap, settings: settings)
+    #expect(warnModel.alertTier == 2)
     #expect(warnModel.content == .gpu(usageText: "78%"))
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
 
     let critSnap = MetricsSnapshot(
-        cpu: .empty, memory: .empty, network: .empty, disk: .empty, battery: .empty,
-        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.92, rendererRatio: 0.92, tilerRatio: 0.5, inUseMemoryBytes: nil, modelName: nil)
+        cpu: CPUSnapshot(totalRatio: 0.91, userRatio: 0.7, systemRatio: 0.21, temperatureCelsius: 92.0, peakTemperatureCelsius: 95.0, sensorCount: 6),
+        memory: MemorySnapshot(totalBytes: 100, appBytes: 50, wiredBytes: 25, compressedBytes: 15, cachedBytes: 5, usedBytes: 90, pressureLevel: 4),
+        network: .empty,
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 72.0),
+        battery: BatterySnapshot(isPresent: true, watts: 32.0, systemWatts: nil, isCharging: true, externalConnected: true, fullyCharged: false, capacityPercent: 60, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 46.0),
+        gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.92, rendererRatio: 0.92, tilerRatio: 0.5, inUseMemoryBytes: nil, modelName: nil, temperatureCelsius: 91.0)
     )
-    let critModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: critSnap, settings: settings)
-    #expect(critModel.alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpu, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpuTemp, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: critSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: critSnap, settings: settings).alertTier == 4)
+    #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: critSnap, settings: settings).alertTier == 3)
+}
+
+@Test @MainActor func preferencesPersistExtraTempModulesAndRestore() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    prefs.settings.showGPUTemp = true
+    prefs.settings.showSSDTemp = true
+    prefs.settings.showBatteryTemp = true
+    prefs.save()
+    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(restored.settings.showGPUTemp)
+    #expect(restored.settings.showSSDTemp)
+    #expect(restored.settings.showBatteryTemp)
+    #expect(!restored.settings.usesDefaultMonitors)
+    restored.settings.restoreDefaultMonitors()
+    #expect(restored.settings.usesDefaultMonitors)
+    #expect(!restored.settings.showGPUTemp && !restored.settings.showSSDTemp && !restored.settings.showBatteryTemp)
 }
 
 @Test @MainActor func popoverLazyRankingAndInPlaceRefresh() throws {

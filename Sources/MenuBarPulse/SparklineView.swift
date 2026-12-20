@@ -346,6 +346,8 @@ final class CoreBarsView: NSView {
                     color = .systemRed
                 } else if clamped >= 0.75 {
                     color = .systemOrange
+                } else if clamped >= 0.50 {
+                    color = MonitorStatusRenderer.amberWarningColor
                 } else {
                     color = .systemBlue
                 }

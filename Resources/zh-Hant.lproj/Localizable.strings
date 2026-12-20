@@ -70,14 +70,18 @@
 "mem.pressure.critical" = "嚴重";
 
 /* Tooltips */
-"slot.tooltip.merged" = "MenuBarPulse 即時監控 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.core" = "核心監控（網速 / 磁碟 / CPU / GPU / 記憶體）· 左鍵儀表板";
-"slot.tooltip.network" = "即時網速 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.disk" = "磁碟讀寫 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.cpu" = "CPU 與溫度 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.gpu" = "GPU 佔用 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.memory" = "記憶體佔用 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
-"slot.tooltip.battery" = "電池與供電 · 左鍵儀表板 · 右鍵選單 · ⌘ 拖動";
+"slot.tooltip.merged" = "MenuBarPulse 即時監控 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.core" = "核心監控（網速 / 磁碟 / CPU / GPU / 記憶體）· 點擊儀表板";
+"slot.tooltip.network" = "即時網速 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.disk" = "磁碟讀寫 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.cpu" = "CPU 佔用 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.cpu_temp" = "CPU 溫度 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.gpu" = "GPU 佔用 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.gpu_temp" = "GPU 溫度 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.ssd_temp" = "硬碟溫度 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.memory" = "記憶體佔用 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.battery" = "電池與供電 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.battery_temp" = "電池溫度 · 點擊儀表板 · ⌘ 拖動";
 "collapse.tooltip.toggle" = "左鍵展開/收合圖示 · 右鍵開啟儀表板";
 "collapse.tooltip.separator" = "按住 ⌘ 將要折疊的 App 圖示拖到此直線左側";
 "collapse.a11y.toggle" = "切換選單列折疊";
@@ -96,6 +100,7 @@
 "card.processes" = "程序排行";
 
 "cpu.split" = "使用者 %d%% · 系統 %d%%";
+"cpu.peak_tooltip" = "峰值 %@ · %d 個感測器";
 "gpu.mem" = "顯存 %@";
 "gpu.render" = "算繪 %d%%";
 "gpu.unavailable" = "暫不可用";
@@ -150,8 +155,11 @@
 "settings.mod.cpu" = "CPU 佔用";
 "settings.mod.cpu_temp" = "CPU 溫度";
 "settings.mod.gpu" = "GPU 佔用";
+"settings.mod.gpu_temp" = "GPU 溫度";
+"settings.mod.ssd_temp" = "硬碟溫度";
 "settings.mod.memory" = "記憶體";
-"settings.mod.battery" = "電池狀態（含功率與電量）";
+"settings.mod.battery" = "電池狀態";
+"settings.mod.battery_temp" = "電池溫度";
 
 "settings.layout_style" = "排列與樣式";
 "settings.row.layout" = "排列方式";
@@ -179,70 +187,6 @@
 "settings.general" = "一般";
 "settings.row.language" = "介面語言";
 "settings.launch_at_login" = "登入時自動啟動";
-
-/* Context Menu */
-"menu.header.cpu" = "CPU 與溫度";
-"menu.header.memory" = "記憶體狀態";
-"menu.header.network" = "網路流量";
-"menu.header.disk" = "磁碟讀寫";
-"menu.header.battery" = "電池與供電";
-"menu.header.monitors" = "顯示指標";
-"menu.header.layout" = "排列方式";
-"menu.header.netscope" = "網路統計範圍";
-"menu.header.batstyle" = "電池樣式";
-"menu.header.memstyle" = "記憶體樣式";
-"menu.header.units" = "單位設定";
-"menu.header.appearance" = "外觀與頻率";
-"menu.header.collapse_mode" = "收合方式";
-"menu.header.interaction" = "互動增強";
-"menu.header.collapse_icon" = "折疊按鈕樣式";
-"menu.header.top_cpu" = "CPU 佔用前三（近期加權平均）";
-"menu.header.top_mem" = "記憶體前三（可讀取 App，已去重）";
-"menu.header.top_mem_age" = "記憶體前三（已去重 · %d秒前）";
-
-"menu.cpu.summary" = "CPU %d%% · 溫度 %@";
-"menu.cpu.summary_gpu" = "CPU %d%% · 溫度 %@ · GPU %d%%";
-"menu.cpu.detail" = "   使用者 %d%% · 系統 %d%% · 峰值 %@";
-"menu.mem.summary" = "已用 %@ / %@（%d%% · 壓力%@）";
-"menu.mem.detail" = "   App %@ · 聯動 %@ · 壓縮 %@ · Swap %@";
-"menu.net.no_iface" = "無作用中實體網卡";
-"menu.net.primary_tag" = "%@(主)";
-"menu.net.detail" = "   網卡 %@%@ · 累計 ↓%@ ↑%@";
-"menu.disk.speed" = "讀 %@   寫 %@";
-"menu.disk.detail" = "   累計 讀 %@ · 寫 %@";
-"menu.bat.none" = "未偵測到內建電池（外接電源）";
-"menu.bat.none_detail" = "   桌上型或無電池資訊";
-"menu.bat.summary" = "電量 %d%% · %@（%@）";
-"menu.bat.cycles" = "循環 %d 次";
-"menu.bat.adapter" = "電源 %dW";
-
-"menu.top_proc" = "程序佔用排行 (Top 3)";
-"menu.resample" = "立即重新採樣";
-"menu.open_am" = "打開活動監視器…";
-"menu.expand_icons" = "展開隱藏的 App 圖示";
-"menu.collapse_icons" = "收合左側 App 圖示";
-"menu.display_settings" = "即時監控（常駐）";
-"menu.collapse_settings" = "App 折疊（按需顯隱）";
-"menu.show_network" = "顯示網速";
-"menu.show_disk" = "顯示磁碟讀寫";
-"menu.show_cpu" = "顯示 CPU 佔用";
-"menu.show_cpu_temp" = "顯示 CPU 溫度";
-"menu.show_gpu" = "顯示 GPU 佔用";
-"menu.show_memory" = "顯示記憶體";
-"menu.show_battery" = "顯示電池狀態";
-"menu.restore_defaults" = "恢復預設顯示";
-"menu.unit.speed" = "網速：%@";
-"menu.unit.temp" = "溫度：%@";
-"menu.refresh_every" = "每 %d 秒更新";
-"menu.collapse.enable" = "啟用折疊功能";
-"menu.collapse.hover" = "懸停按鈕自動展開";
-"menu.collapse.hotkey" = "全域快速鍵切換 (⌃⌥H)";
-"menu.collapse.reset" = "重設圖示預設排列";
-"menu.collapse.sys" = "打開系統「選單列」設定…";
-"menu.collapse.help" = "如何把其他 App 折進來…";
-"menu.collapse.tip" = "按住 ⌘ 將要折疊的 App 拖到 | 左側；監控條也可按住 ⌘ 拖動";
-"menu.self_mem" = "本工具自身記憶體約 %.1f MB";
-"menu.quit" = "結束 MenuBarPulse";
 
 /* Alerts */
 "alert.help.title" = "如何自由折疊其他 App 圖示";

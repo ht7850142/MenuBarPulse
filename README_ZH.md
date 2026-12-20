@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~764%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![权限要求](https://img.shields.io/badge/%E6%9D%83%E9%99%90-%E9%9B%B6%E6%9D%83%E9%99%90-30D158)](#零权限架构与底层-api)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 市面上的 macOS 菜单栏工具往往需要二选一：功能全的监控软件占用不少内存、在刘海屏上拉得很宽；而图标折叠工具又常依赖屏幕录制、辅助功能权限和私有 API，系统一升级就容易出问题。
 
-**MenuBarPulse** 把「**超紧凑常驻系统监控（默认 `169pt`）**」和「**按需零权限应用图标折叠**」融合进一个纯 **Swift + AppKit** 原生应用——无 Electron、无 SwiftUI 运行时开销、零第三方依赖、**0 内存泄漏**。
+**MenuBarPulse** 把「**超紧凑常驻系统监控（默认 `196pt`，CPU 与温度独立分块）**」和「**按需零权限应用图标折叠**」融合进一个纯 **Swift + AppKit** 原生应用——无 Electron、无 SwiftUI 运行时开销、零第三方依赖、**0 内存泄漏**。
 
 ---
 
@@ -37,28 +37,28 @@
   <img src="docs/assets/dashboard-zh.png" width="100%" alt="MenuBarPulse 中文仪表盘预览（浅色与深色）" />
 </p>
 
-### 极致紧凑状态栏样式（默认仅 `169pt`）
+### 极致紧凑状态栏与智能高负载着色（默认 `196pt`）
 
 <p align="center">
-  <img src="docs/assets/menubar-showcase.png" width="460" alt="MenuBarPulse 状态栏预览" />
+  <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse 状态栏预览" />
 </p>
 
-> *上图依次展示：默认单条浅色（`169pt`）、深色放电（`-5.2W`）、高负载着色提醒（`15%`）、充电中（`+38W`）、可选 GPU 模块（`200pt`）以及英文模式 `Hold` / `Full` 充电上限状态。*
+> *上图依次展示：正常单色（`196pt`）、琥珀黄预警（`62% / 68°C / 70% / 25%`）、橙色高负载（`82% / 84°C / 80% / 15%`）、红色危急（`95% / 94°C / 92% / 8%`）、充电中（`+38W`）、全温度模块（`GPU` / `GPU T` / `SSD` / `BAT T`）及英文 `Hold` 状态。*
 
 ---
 
 ## 实测表现
 
-在 Apple M5（`macOS 27.2`，Release `v1.2.0`）上的实测数据：
+在 Apple M5（`macOS 27.2`，Release `v1.3.0`）上的实测数据：
 
 | 指标 | 实测值 |
 | :--- | :--- |
-| **应用整包体积** | `808 KB`（可执行文件 `480 KB` + 图标 `273 KB` + 4 语言包） |
-| **发布压缩包（`.zip`）** | 约 `486 KB` |
-| **常驻内存（`footprint`）** | 约 `15 MB`（峰值 `16 MB`） |
+| **应用整包体积** | `764 KB`（可执行文件 `448 KB` + 图标 `273 KB` + 4 语言包） |
+| **发布压缩包（`.zip`）** | 约 `469 KB` |
+| **常驻内存（`footprint`）** | 闲置约 `15 MB`（展开毛玻璃仪表盘后约 `47 MB`） |
 | **闲置 CPU 占用** | `0.0% – 0.7%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
 | **内存泄漏（`leaks`）** | `0 leaks for 0 total leaked bytes` |
-| **默认状态栏宽度** | `169.0 pt`（网速 + CPU/温度 + 内存 + 电池/功率） |
+| **默认状态栏宽度** | `196.0 pt`（网速 + `CPU` + `CPU T` + 内存 + 电池/功率） |
 | **系统权限要求** | **零权限**（无需辅助功能、屏幕录制或联网权限） |
 | **第三方依赖** | **零依赖** |
 
@@ -68,10 +68,22 @@
 
 ### 1. 超紧凑状态栏监控（始终常驻）
 - **实时网速** — 双行 `↑ / ↓` 等宽数字，自带 `< 512 B/s` 底噪归零防止无效重绘；支持**仅主网卡（默认路由，VPN `utun*` 自动回退物理网卡）**或**全部物理网卡**统计。
-- **CPU 与核心温度** — 实时负载 + Apple Silicon 核心温度（等间隔抽样最多 6 个传感器，4 秒节流读取）。
+- **CPU 占用（`CPU`）与独立 CPU 温度（`CPU T`）** — `CPU` 采用与 `GPU` 完全一致的干净双行排版，温度拆分为独立模块（等间隔抽样最多 6 个传感器，4 秒节流）。
 - **内存状态** — 对齐活动监视器口径（`App + 联动 + 压缩`），默认**竖向微胶囊进度条 + 百分比 + 容量**，提供 4 种样式。
 - **电池与 SMC 秒级功耗** — 电池内显电量（带防遮挡镂空）+ 充电闪电 + **`AppleSMC` 2 秒实时功率**（支持 macOS 原生 80% 充电上限显示 `暂停` / `Hold`，充满显示 `满电` / `Full`）。
-- **可选模块** — 支持在设置中按需开启**磁盘读写（`R / W`）**和 **GPU 占用率（`IOAccelerator`）**，默认关闭以保住 `169pt` 极窄宽度。
+- **可选模块（5×2 对称开关网格）** — 支持按需开启**磁盘读写（`R / W`）**、**GPU 占用（`GPU`）**、**GPU 温度（`GPU T`）**、**硬盘温度（`SSD`）** 与 **电池温度（`BAT T`）**，默认关闭。
+- **智能高负载着色（正常保持黑白原样）** — 日常低负载保持干净单色，升高时字体/进度条自动按阈值变色：
+
+| 指标 | 正常（单色） | 偏高（琥珀黄） | 高负载（橙） | 危急（红） |
+| :--- | :--- | :--- | :--- | :--- |
+| **CPU / GPU 占用** | `< 50%` | `50% – 74%` | `75% – 89%` | `≥ 90%` |
+| **内存占用** | `< 65%` | `65% – 77%` | `78% – 87%` / 压力偏高 | `≥ 88%` / 压力严重 |
+| **电池（放电时）** | `> 30%` | `21% – 30%` | `11% – 20%` | `≤ 10%` |
+| **CPU / GPU 温度** | `< 65°C` | `65 – 74°C` | `75 – 89°C` | `≥ 90°C` |
+| **硬盘温度（SSD）** | `< 45°C` | `45 – 54°C` | `55 – 69°C` | `≥ 70°C` |
+| **电池温度（BAT T）** | `< 35°C` | `35 – 37°C` | `38 – 44°C` | `≥ 45°C` |
+
+> *充电中电池与功率显示绿色；设置中仍可随时切回「原生单色」。*
 - **三种排布方式** — **紧凑单条**（最省空间）、**紧凑双块**（核心 + 电池）、**全部独立分块**（均可按住 `⌘` 自由拖动）。
 
 ### 2. 零权限应用图标折叠（按需显隐）
@@ -111,7 +123,7 @@
 
 ### 方式一：直接下载发布包（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.2.0-macos.zip`。
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.0-macos.zip`。
 2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
 3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
 
@@ -144,8 +156,7 @@ cd MenuBarPulse
 
 | 操作 | 效果 |
 | :--- | :--- |
-| **左键点击**任意监控项 | 打开/收起毛玻璃仪表盘（概览 / 设置） |
-| **右键点击**（或 `⌃` + 点击） | 打开原生快捷右键菜单 |
+| **左键或右键点击**任意监控项 | 统一打开/收起毛玻璃仪表盘（概览 / 设置） |
 | **按住 `⌘` 拖动** | 调整监控模块顺序，或将其他应用图标拖到 `\|` 左侧折叠 |
 | **点击 `‹ / ›`**（或按 `⌃⌥H`） | 展开 / 收起被折叠的应用图标 |
 | **悬停在折线图 / 核心条上** | 查看历史某秒精确数值 / 单核占用率 |
@@ -192,7 +203,7 @@ cd MenuBarPulse
 # 校验 Info.plist 与全部多语言字符串文件
 plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
 
-# 运行全部 23 项 Swift Testing 单元测试
+# 运行全部 24 项 Swift Testing 单元测试
 xcrun swift test
 
 # 自检原子安装与失败回退逻辑

@@ -29,12 +29,14 @@ if CommandLine.arguments.contains("--probe") {
         cpu.sensorCount
     ))
     let gpuMemStr = gpu.inUseMemoryBytes.map(MetricsFormatter.formatCompactGB) ?? "nil"
+    let gpuTempStr = gpu.temperatureCelsius.map { String(format: "%.1fC", $0) } ?? "nil"
     print(String(
-        format: "GPU: avail=%@ util=%d%% renderer=%d%% tiler=%d%% inUse=%@ model=%@",
+        format: "GPU: avail=%@ util=%d%% renderer=%d%% tiler=%d%% temp=%@ inUse=%@ model=%@",
         gpu.isAvailable ? "true" : "false",
         gpu.utilizationPercentageInt,
         Int((gpu.rendererRatio * 100).rounded()),
         Int((gpu.tilerRatio * 100).rounded()),
+        gpuTempStr,
         gpuMemStr,
         gpu.modelName ?? "nil"
     ))
@@ -61,18 +63,22 @@ if CommandLine.arguments.contains("--probe") {
         net.uploadBytesPerSec,
         first.network.activeInterfaces.joined(separator: ",")
     ))
+    let diskTempStr = disk.temperatureCelsius.map { String(format: "%.1fC", $0) } ?? "nil"
     print(String(
-        format: "DiskIO: read=%.1f B/s write=%.1f B/s",
+        format: "DiskIO: read=%.1f B/s write=%.1f B/s temp=%@",
         disk.readBytesPerSec,
-        disk.writeBytesPerSec
+        disk.writeBytesPerSec,
+        diskTempStr
     ))
     let sysWStr = bat.systemWatts.map { String(format: "%.2fW", $0) } ?? "nil"
     let healthStr = bat.healthPercent.map { "\($0)%" } ?? "nil"
+    let batTempStr = bat.temperatureCelsius.map { String(format: "%.1fC", $0) } ?? "nil"
     print(String(
-        format: "Battery: present=%@ cap=%d%% health=%@ watts=%.2fW sysW=%@ chg=%@ ext=%@ time=%@m cyc=%d",
+        format: "Battery: present=%@ cap=%d%% health=%@ temp=%@ watts=%.2fW sysW=%@ chg=%@ ext=%@ time=%@m cyc=%d",
         bat.isPresent ? "true" : "false",
         bat.capacityPercent,
         healthStr,
+        batTempStr,
         bat.watts,
         sysWStr,
         bat.isCharging ? "true" : "false",
@@ -168,11 +174,11 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
         )
 
         let scenarios: [(MetricsSnapshot, AppearanceStyle, String)] = [
-            (live, .monochrome, "live"),
-            (makeSnap(batPct: 86, watts: -5.2, charging: false, external: false), .monochrome, "-5.2W"),
-            (makeSnap(cpuPct: 0.82, tempC: 84.0, memPct: 0.80, batPct: 15, watts: -12.4, charging: false, external: false), .pressureColor, "low15%"),
+            (live, .pressureColor, "live"),
+            (makeSnap(cpuPct: 0.62, tempC: 68.0, memPct: 0.70, batPct: 25, watts: -7.8, charging: false, external: false), .pressureColor, "yellow-25%"),
+            (makeSnap(cpuPct: 0.82, tempC: 84.0, memPct: 0.80, batPct: 15, watts: -12.4, charging: false, external: false), .pressureColor, "orange-15%"),
+            (makeSnap(cpuPct: 0.95, tempC: 94.0, memPct: 0.92, batPct: 8, watts: -16.2, charging: false, external: false), .pressureColor, "red-8%"),
             (makeSnap(batPct: 62, watts: 38.2, charging: true, external: true), .pressureColor, "chg62%"),
-            (makeSnap(batPct: 100, watts: 0, charging: false, external: true, full: true), .monochrome, "full"),
             (stressSnap, .pressureColor, "stress")
         ]
 
@@ -230,16 +236,21 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             }
         }
 
-        let mergedW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
-        let mergedWithDiskW = MonitorStatusRenderer.slotWidth(modules: [.network, .disk, .cpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
-        let mergedWithGPUW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .gpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
-        print(String(format: "merged(4)=%.1fpt merged(5+disk)=%.1fpt merged(5+gpu)=%.1fpt", mergedW, mergedWithDiskW, mergedWithGPUW))
+        let mergedW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithDiskW = MonitorStatusRenderer.slotWidth(modules: [.network, .disk, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithGPUW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .gpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        print(String(format: "merged(default)=%.1fpt merged(+disk)=%.1fpt merged(+gpu)=%.1fpt", mergedW, mergedWithDiskW, mergedWithGPUW))
 
-        for (dark, gpuPct, style, label) in [(false, 0.24, AppearanceStyle.monochrome, "gpu-24"), (true, 0.86, AppearanceStyle.pressureColor, "gpu-86")] {
+        for (dark, gpuPct, style, label) in [(false, 0.24, AppearanceStyle.monochrome, "all-temps-light"), (true, 0.86, AppearanceStyle.pressureColor, "all-temps-alert")] {
             var s = makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: style)
             s.showGPU = true
-            let gpuSnap = GPUSnapshot(isAvailable: true, utilizationRatio: gpuPct, rendererRatio: gpuPct, tilerRatio: gpuPct * 0.5, inUseMemoryBytes: 1_500_000_000, modelName: "Apple M5")
-            let snap = MetricsSnapshot(cpu: live.cpu, memory: live.memory, network: live.network, disk: live.disk, battery: live.battery, gpu: gpuSnap)
+            s.showGPUTemp = true
+            s.showSSDTemp = true
+            s.showBatteryTemp = true
+            let gpuSnap = GPUSnapshot(isAvailable: true, utilizationRatio: gpuPct, rendererRatio: gpuPct, tilerRatio: gpuPct * 0.5, inUseMemoryBytes: 1_500_000_000, modelName: "Apple M5", temperatureCelsius: dark ? 84.0 : 31.2)
+            let diskSnap = DiskIOSnapshot(readBytesPerSec: live.disk.readBytesPerSec, writeBytesPerSec: live.disk.writeBytesPerSec, sessionReadBytes: live.disk.sessionReadBytes, sessionWriteBytes: live.disk.sessionWriteBytes, temperatureCelsius: dark ? 64.0 : 29.0)
+            let batSnap = BatterySnapshot(isPresent: true, watts: live.battery.watts, systemWatts: live.battery.systemWatts, isCharging: live.battery.isCharging, externalConnected: live.battery.externalConnected, fullyCharged: live.battery.fullyCharged, capacityPercent: live.battery.capacityPercent, timeRemainingMinutes: live.battery.timeRemainingMinutes, cycleCount: live.battery.cycleCount, adapterWatts: live.battery.adapterWatts, healthPercent: live.battery.healthPercent, temperatureCelsius: dark ? 41.0 : 21.7)
+            let snap = MetricsSnapshot(cpu: live.cpu, memory: live.memory, network: live.network, disk: diskSnap, battery: batSnap, gpu: gpuSnap)
             let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
             let app = NSAppearance(named: dark ? .darkAqua : .aqua)
             let imgs = slots.reversed().map { slotInfo in
@@ -355,9 +366,9 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-popover-png") 
             cpu: CPUSnapshot(totalRatio: 0.34, userRatio: 0.24, systemRatio: 0.10, temperatureCelsius: 36.4, peakTemperatureCelsius: 42.1, sensorCount: 6, perCoreRatios: [0.54, 0.42, 0.78, 0.26, 0.18, 0.12, 0.08, 0.05, 0.14, 0.09]),
             memory: MemorySnapshot(totalBytes: 25_769_803_776, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: 14_710_262_987, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1),
             network: NetworkSnapshot(uploadBytesPerSec: 184_000, downloadBytesPerSec: 892_000, sessionUploadBytes: 312_000_000, sessionDownloadBytes: 1_840_000_000, activeInterfaces: ["en0"], primaryInterface: "en0", localIPv4: "192.168.100.31"),
-            disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000),
-            battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100),
-            gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.24, rendererRatio: 0.22, tilerRatio: 0.11, inUseMemoryBytes: 1_273_102_336, modelName: "Apple M5")
+            disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000, temperatureCelsius: 29.2),
+            battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100, temperatureCelsius: 22.1),
+            gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.24, rendererRatio: 0.22, tilerRatio: 0.11, inUseMemoryBytes: 1_273_102_336, modelName: "Apple M5", temperatureCelsius: 31.4)
         )
         let top = TopProcessesSnapshot(
             topCPU: [

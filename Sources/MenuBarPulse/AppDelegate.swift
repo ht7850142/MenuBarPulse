@@ -72,14 +72,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let barController = MonitorBarController()
     private var hasBuiltInBattery: Bool { preferences.hasBattery }
 
-    private lazy var menuController = StatusMenuController(preferences: preferences)
     private lazy var popoverController = DashboardPopoverController(preferences: preferences)
     private var collapseManager: BarCollapseManager!
     private var latestSnapshot: MetricsSnapshot = .empty
     private var history = MetricsHistory()
 
     private var isDetailUIOpen: Bool {
-        popoverController.isShown || menuController.isMenuOpen
+        popoverController.isShown
     }
 
     /// 暂停采集的原因（系统睡眠、屏幕熄灭、锁屏、切换到其他用户），任一存在即暂停
@@ -90,7 +89,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var powerStateObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        setupMenuController()
         setupPopoverController()
         setupStatusItems(startCollapsed: preferences.settings.isCollapsed)
 
@@ -121,54 +119,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func setupMenuController() {
-        menuController.snapshotProvider = { [weak self] in
-            self?.latestSnapshot ?? .empty
-        }
-        menuController.isCollapsedProvider = { [weak self] in
-            self?.collapseManager.isCollapsed ?? false
-        }
-        menuController.isCollapseEnabledProvider = { [weak self] in
-            self?.collapseManager.isEnabled ?? false
-        }
-        menuController.onRequestSettingsUpdate = { [weak self] restartTimer in
-            self?.applySettingsAndRefresh(restartTimer: restartTimer)
-        }
-        menuController.onToggleCollapse = { [weak self] in
-            self?.collapseManager.toggle()
-        }
-        menuController.onResetPositions = { [weak self] in
-            self?.resetStatusItemPositions()
-        }
-        menuController.onOpenSystemMenuBarSettings = {
-            if let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
-                NSWorkspace.shared.open(url)
-            }
-        }
-        menuController.onShowCollapseHelp = {
-            NSApp.activate(ignoringOtherApps: true)
-            let alert = NSAlert()
-            alert.alertStyle = .informational
-            alert.messageText = L10n.tr("alert.help.title")
-            alert.informativeText = L10n.tr("alert.help.body")
-            alert.addButton(withTitle: L10n.tr("common.got_it"))
-            alert.runModal()
-        }
-        menuController.onOpenActivityMonitor = {
-            let url = URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")
-            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
-        }
-        menuController.onQuit = {
-            NSApp.terminate(nil)
-        }
-        menuController.onRequestTopProcesses = { [weak self] in
-            self?.requestTopProcessesSample()
-        }
-        menuController.onMenuOpenChanged = { [weak self] _ in
-            self?.handleDetailUIOpenChanged()
-        }
-    }
-
     private func setupPopoverController() {
         popoverController.snapshotProvider = { [weak self] in
             self?.latestSnapshot ?? .empty
@@ -188,7 +138,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popoverController.onLanguageChanged = { [weak self] in
             guard let self else { return }
             self.popoverController.reloadLocalization()
-            self.menuController.reloadLocalization()
             self.barController.refreshTooltips()
             self.collapseManager.refreshLocalization()
             self.barController.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
@@ -211,10 +160,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         popoverController.onShowCollapseHelp = { [weak self] in
-            self?.menuController.onShowCollapseHelp?()
+            self?.showCollapseHelpAlert()
         }
         popoverController.onOpenActivityMonitor = { [weak self] in
-            self?.menuController.onOpenActivityMonitor?()
+            self?.openActivityMonitor()
         }
         popoverController.onQuit = {
             NSApp.terminate(nil)
@@ -224,12 +173,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func showCollapseHelpAlert() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = L10n.tr("alert.help.title")
+        alert.informativeText = L10n.tr("alert.help.body")
+        alert.addButton(withTitle: L10n.tr("common.got_it"))
+        alert.runModal()
+    }
+
+    private func openActivityMonitor() {
+        let url = URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app")
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+    }
+
     private func requestTopProcessesSample() {
         worker.sampleTopProcesses { [weak self] top in
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.menuController.setTopProcesses(top)
-                self.popoverController.setTopProcesses(top)
+                self?.popoverController.setTopProcesses(top)
             }
         }
     }
@@ -249,7 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         popoverController.close()
-        menuController.onOpenActivityMonitor?()
+        openActivityMonitor()
     }
 
     private func handleDetailUIOpenChanged() {
@@ -283,14 +245,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItems(startCollapsed: Bool) {
         // 先同步最右侧的监控槽位（从右到左创建），再初始化折叠控制器
-        barController.onSelectItem = { [weak self] item, isRightClick in
-            guard let self else { return }
-            if isRightClick {
-                self.popoverController.close()
-                self.menuController.openMenu(from: item)
-            } else {
-                self.popoverController.toggle(from: item)
-            }
+        barController.onSelectItem = { [weak self] item in
+            self?.popoverController.toggle(from: item)
         }
         barController.onAppearanceChanged = { [weak self] in
             guard let self else { return }
@@ -312,7 +268,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.preferences.settings.isCollapsed = collapsed
             self.preferences.save()
-            self.menuController.updateLiveMenuText(snapshot: self.latestSnapshot, isCollapsed: collapsed)
             if self.popoverController.isShown {
                 self.popoverController.update(snapshot: self.latestSnapshot, history: self.history, isCollapsed: collapsed)
             }
@@ -337,6 +292,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forceSlowSensors: false,
             includeSystemPower: false,
             includeGPU: s.showGPU,
+            includeGPUTemp: s.showGPUTemp,
+            includeSSDTemp: s.showSSDTemp,
+            includeBatteryTemp: s.showBatteryTemp && hasBuiltInBattery,
             includeMemoryDetails: false,
             includeLocalIP: false,
             networkScope: s.networkScope
@@ -409,7 +367,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let mask = maskOverride ?? currentSampleMask()
         history.record(snapshot, mask: mask, at: ProcessInfo.processInfo.systemUptime)
         barController.render(snapshot: snapshot, settings: preferences.settings)
-        menuController.updateLiveMenuText(snapshot: snapshot, isCollapsed: collapseManager.isCollapsed)
         if popoverController.isShown {
             popoverController.update(snapshot: snapshot, history: history, isCollapsed: collapseManager.isCollapsed)
         }

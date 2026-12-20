@@ -14,7 +14,7 @@ final class MonitorBarController {
     private var lastRenderKeys: [MonitorSlot: RenderKey] = [:]
     private var appearanceObservations: [MonitorSlot: NSKeyValueObservation] = [:]
 
-    var onSelectItem: ((NSStatusItem, Bool) -> Void)?
+    var onSelectItem: ((NSStatusItem) -> Void)?
     var onAppearanceChanged: (() -> Void)?
 
     var primaryItem: NSStatusItem? {
@@ -170,10 +170,8 @@ final class MonitorBarController {
     }
 
     @objc private func handleSlotClick(_ sender: NSStatusBarButton) {
-        let event = NSApp.currentEvent
-        let isRightClick = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
         for (_, item) in items where item.button === sender {
-            onSelectItem?(item, isRightClick)
+            onSelectItem?(item)
             return
         }
     }

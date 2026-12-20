@@ -15,6 +15,9 @@ struct SampleMask: Sendable {
     var forceSlowSensors: Bool
     var includeSystemPower = false
     var includeGPU = false
+    var includeGPUTemp = false
+    var includeSSDTemp = false
+    var includeBatteryTemp = false
     var includeMemoryDetails = false
     var includeLocalIP = false
     var networkScope: NetworkScope = .primary
@@ -37,6 +40,9 @@ struct SampleMask: Sendable {
             forceSlowSensors: true,
             includeSystemPower: true,
             includeGPU: true,
+            includeGPUTemp: true,
+            includeSSDTemp: true,
+            includeBatteryTemp: true,
             includeMemoryDetails: true,
             includeLocalIP: true,
             networkScope: networkScope
@@ -106,6 +112,25 @@ struct GPUSnapshot: Sendable {
     let tilerRatio: Double
     let inUseMemoryBytes: UInt64?
     let modelName: String?
+    let temperatureCelsius: Double?
+
+    init(
+        isAvailable: Bool,
+        utilizationRatio: Double,
+        rendererRatio: Double,
+        tilerRatio: Double,
+        inUseMemoryBytes: UInt64?,
+        modelName: String?,
+        temperatureCelsius: Double? = nil
+    ) {
+        self.isAvailable = isAvailable
+        self.utilizationRatio = utilizationRatio
+        self.rendererRatio = rendererRatio
+        self.tilerRatio = tilerRatio
+        self.inUseMemoryBytes = inUseMemoryBytes
+        self.modelName = modelName
+        self.temperatureCelsius = temperatureCelsius
+    }
 
     var utilizationPercentageInt: Int {
         Int((min(max(utilizationRatio, 0), 1) * 100.0).rounded())
@@ -117,7 +142,8 @@ struct GPUSnapshot: Sendable {
         rendererRatio: 0,
         tilerRatio: 0,
         inUseMemoryBytes: nil,
-        modelName: nil
+        modelName: nil,
+        temperatureCelsius: nil
     )
 }
 
@@ -230,12 +256,28 @@ struct DiskIOSnapshot: Sendable {
     let writeBytesPerSec: Double
     let sessionReadBytes: UInt64
     let sessionWriteBytes: UInt64
+    let temperatureCelsius: Double?
+
+    init(
+        readBytesPerSec: Double,
+        writeBytesPerSec: Double,
+        sessionReadBytes: UInt64,
+        sessionWriteBytes: UInt64,
+        temperatureCelsius: Double? = nil
+    ) {
+        self.readBytesPerSec = readBytesPerSec
+        self.writeBytesPerSec = writeBytesPerSec
+        self.sessionReadBytes = sessionReadBytes
+        self.sessionWriteBytes = sessionWriteBytes
+        self.temperatureCelsius = temperatureCelsius
+    }
 
     static let empty = DiskIOSnapshot(
         readBytesPerSec: 0,
         writeBytesPerSec: 0,
         sessionReadBytes: 0,
-        sessionWriteBytes: 0
+        sessionWriteBytes: 0,
+        temperatureCelsius: nil
     )
 }
 
@@ -252,6 +294,7 @@ struct BatterySnapshot: Sendable {
     let cycleCount: Int
     let adapterWatts: Int
     let healthPercent: Int?
+    let temperatureCelsius: Double?
 
     init(
         isPresent: Bool,
@@ -264,7 +307,8 @@ struct BatterySnapshot: Sendable {
         timeRemainingMinutes: Int?,
         cycleCount: Int,
         adapterWatts: Int,
-        healthPercent: Int? = nil
+        healthPercent: Int? = nil,
+        temperatureCelsius: Double? = nil
     ) {
         self.isPresent = isPresent
         self.watts = watts
@@ -277,6 +321,7 @@ struct BatterySnapshot: Sendable {
         self.cycleCount = cycleCount
         self.adapterWatts = adapterWatts
         self.healthPercent = healthPercent
+        self.temperatureCelsius = temperatureCelsius
     }
 
     static let empty = BatterySnapshot(
@@ -290,7 +335,8 @@ struct BatterySnapshot: Sendable {
         timeRemainingMinutes: nil,
         cycleCount: 0,
         adapterWatts: 0,
-        healthPercent: nil
+        healthPercent: nil,
+        temperatureCelsius: nil
     )
 }
 
@@ -497,6 +543,9 @@ private final class ThermalSensorReader {
     private let getFloatFn: GetFloatValueFn?
     private let client: CFTypeRef?
     private var dieServices: [CFTypeRef] = []
+    private var ssdServices: [CFTypeRef] = []
+    private var gpuServices: [CFTypeRef] = []
+    private var batteryServices: [CFTypeRef] = []
 
     init() {
         guard let handle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW) else {
@@ -539,12 +588,21 @@ private final class ThermalSensorReader {
         if let services = copyServicesFn(hidClient)?.takeRetainedValue() as? [AnyObject] {
             var preferred: [CFTypeRef] = []
             var fallback: [CFTypeRef] = []
+            var ssd: [CFTypeRef] = []
+            var gpu: [CFTypeRef] = []
+            var battery: [CFTypeRef] = []
             for svc in services {
                 let name = (copyPropFn(svc, "Product" as CFString)?.takeRetainedValue() as? String ?? "").lowercased()
                 if name.contains("tdie") {
                     preferred.append(svc)
                 } else if name.contains("cpu") || name.contains("soc") {
                     fallback.append(svc)
+                } else if name.contains("nand") || name.contains("ssd") || name.contains("nvme") {
+                    ssd.append(svc)
+                } else if name.contains("battery") || name.contains("gas gauge") {
+                    battery.append(svc)
+                } else if name.contains("gpu") {
+                    gpu.append(svc)
                 }
             }
             let chosen = preferred.isEmpty ? fallback : preferred
@@ -555,6 +613,9 @@ private final class ThermalSensorReader {
             } else {
                 self.dieServices = chosen
             }
+            self.ssdServices = Array(ssd.prefix(2))
+            self.gpuServices = Array(gpu.prefix(2))
+            self.batteryServices = Array(battery.prefix(2))
         }
     }
 
@@ -565,7 +626,23 @@ private final class ThermalSensorReader {
     }
 
     func readTemperature() -> (avg: Double, peak: Double, count: Int)? {
-        guard let copyEventFn, let getFloatFn, !dieServices.isEmpty else {
+        readAverageTemperature(from: dieServices, minTemp: 10.0)
+    }
+
+    func readSSDTemperature() -> Double? {
+        readAverageTemperature(from: ssdServices, minTemp: 5.0)?.avg
+    }
+
+    func readGPUTemperature() -> Double? {
+        readAverageTemperature(from: gpuServices, minTemp: 5.0)?.avg
+    }
+
+    func readBatteryTemperature() -> Double? {
+        readAverageTemperature(from: batteryServices, minTemp: 5.0)?.avg
+    }
+
+    private func readAverageTemperature(from services: [CFTypeRef], minTemp: Double) -> (avg: Double, peak: Double, count: Int)? {
+        guard let copyEventFn, let getFloatFn, !services.isEmpty else {
             return nil
         }
 
@@ -573,10 +650,10 @@ private final class ThermalSensorReader {
         var peak = 0.0
         var count = 0
 
-        for svc in dieServices {
+        for svc in services {
             if let event = copyEventFn(svc, 15, 0, 0)?.takeRetainedValue() {
                 let temp = getFloatFn(event, 15 << 16)
-                if temp > 10.0 && temp < 125.0 {
+                if temp > minTemp && temp < 125.0 {
                     sum += temp
                     if temp > peak {
                         peak = temp
@@ -602,9 +679,18 @@ private final class SMCPowerReader {
     private var service: io_service_t = 0
     private var connection: io_connect_t = 0
     private var keyInfos: [String: KeyInfo] = [:]
+    private var gpuTempKeys: [String] = []
+    private var ssdTempKeys: [String] = []
+    private var batteryTempKeys: [String] = []
     private var lastReconnectUptime: TimeInterval?
     private var inBuf = [UInt8](repeating: 0, count: 80)
     private var outBuf = [UInt8](repeating: 0, count: 80)
+
+    private static let candidateGPUTempKeys = ["Tg0j", "Tg0m", "Tg05", "Tg0D", "Tg0L", "Tg0T", "Tg0f", "Tg0k", "Tg0n", "TG0P"]
+    private static let candidateSSDTempKeys = ["TH0x", "TH0a", "TH0b", "TH0c", "TN0D", "TN0H", "TN0P"]
+    private static let candidateBatteryTempKeys = ["TB0T", "TB1T", "TB2T"]
+    private static let typeFlt: UInt32 = 0x666C_7420 // "flt "
+    private static let typeSP78: UInt32 = 0x7370_3738 // "sp78"
 
     init() {
         openConnection()
@@ -631,10 +717,28 @@ private final class SMCPowerReader {
                 keyInfos[name] = info
             }
         }
+        gpuTempKeys = probeTempKeys(Self.candidateGPUTempKeys, limit: 2)
+        ssdTempKeys = probeTempKeys(Self.candidateSSDTempKeys, limit: 2)
+        batteryTempKeys = probeTempKeys(Self.candidateBatteryTempKeys, limit: 2)
+    }
+
+    private func probeTempKeys(_ candidates: [String], limit: Int) -> [String] {
+        var found: [String] = []
+        for name in candidates {
+            if let info = fetchKeyInfo(name), (info.dataType == Self.typeFlt && info.dataSize == 4) || (info.dataType == Self.typeSP78 && info.dataSize == 2) {
+                keyInfos[name] = info
+                found.append(name)
+                if found.count >= limit { break }
+            }
+        }
+        return found
     }
 
     private func closeConnection() {
         keyInfos.removeAll(keepingCapacity: true)
+        gpuTempKeys.removeAll(keepingCapacity: true)
+        ssdTempKeys.removeAll(keepingCapacity: true)
+        batteryTempKeys.removeAll(keepingCapacity: true)
         if connection != 0 {
             IOServiceClose(connection)
             connection = 0
@@ -690,6 +794,34 @@ private final class SMCPowerReader {
             guard d.isFinite, d >= 0.1, d <= 300.0 else { return nil }
             return d
         })
+    }
+
+    func readGPUTemperature() -> Double? { readTemperature(keys: gpuTempKeys) }
+    func readSSDTemperature() -> Double? { readTemperature(keys: ssdTempKeys) }
+    func readBatteryTemperature() -> Double? { readTemperature(keys: batteryTempKeys) }
+
+    private func readTemperature(keys: [String]) -> Double? {
+        var sum = 0.0
+        var count = 0
+        for key in keys {
+            guard let info = keyInfos[key] else { continue }
+            let value: Double? = readValueBytes(keyName: key) { bytes in
+                if info.dataType == Self.typeFlt && bytes.count == 4 {
+                    let f = bytes.withUnsafeBytes { $0.loadUnaligned(as: Float.self) }
+                    return Double(f)
+                } else if info.dataType == Self.typeSP78 && bytes.count == 2 {
+                    let raw = Int16(bitPattern: (UInt16(bytes[0]) << 8) | UInt16(bytes[1]))
+                    return Double(raw) / 256.0
+                }
+                return nil
+            }
+            if let value, value.isFinite, value > 5.0, value < 125.0 {
+                sum += value
+                count += 1
+            }
+        }
+        guard count > 0 else { return nil }
+        return sum / Double(count)
     }
 
     private func fetchKeyInfo(_ name: String) -> KeyInfo? {
@@ -856,6 +988,14 @@ final class SystemMetricsSampler {
     private var prevPerCoreTicks: [CPUTicks] = []
     private var lastThermal: (avg: Double, peak: Double, count: Int)?
     private var lastThermalUptime: TimeInterval?
+    private var lastGPUThermal: Double?
+    private var lastGPUThermalUptime: TimeInterval?
+    private var lastSSDThermal: Double?
+    private var lastSSDThermalUptime: TimeInterval?
+    private var lastBatteryThermal: Double?
+    private var lastBatteryThermalUptime: TimeInterval?
+    private var lastPressureLevel: Int = 1
+    private var lastPressureUptime: TimeInterval?
 
     private var networkCounters = DeviceCounters()
     private var diskCounters = DeviceCounters()
@@ -899,6 +1039,10 @@ final class SystemMetricsSampler {
         prevCPUTicks = nil
         prevPerCoreTicks.removeAll(keepingCapacity: true)
         lastThermalUptime = nil
+        lastGPUThermalUptime = nil
+        lastSSDThermalUptime = nil
+        lastBatteryThermalUptime = nil
+        lastPressureUptime = nil
         networkCounters.resetBaseline()
         diskCounters.resetBaseline()
         lastPrimaryRouteUptime = nil
@@ -923,8 +1067,34 @@ final class SystemMetricsSampler {
                 cpu = .empty
             }
 
-            let gpu = mask.includeGPU ? gpuReader.readGPU(now: now) : .empty
-            let memory = mask.includeMemory ? sampleMemory(includeDetails: mask.includeMemoryDetails) : .empty
+            let gpuTemp = mask.includeGPUTemp ? sampleGPUTemperature(forceSlow: mask.forceSlowSensors, now: now) : nil
+            let gpu: GPUSnapshot
+            if mask.includeGPU {
+                let raw = gpuReader.readGPU(now: now)
+                gpu = GPUSnapshot(
+                    isAvailable: raw.isAvailable,
+                    utilizationRatio: raw.utilizationRatio,
+                    rendererRatio: raw.rendererRatio,
+                    tilerRatio: raw.tilerRatio,
+                    inUseMemoryBytes: raw.inUseMemoryBytes,
+                    modelName: raw.modelName,
+                    temperatureCelsius: gpuTemp
+                )
+            } else if gpuTemp != nil {
+                gpu = GPUSnapshot(
+                    isAvailable: false,
+                    utilizationRatio: 0,
+                    rendererRatio: 0,
+                    tilerRatio: 0,
+                    inUseMemoryBytes: nil,
+                    modelName: nil,
+                    temperatureCelsius: gpuTemp
+                )
+            } else {
+                gpu = .empty
+            }
+
+            let memory = mask.includeMemory ? sampleMemory(includeDetails: mask.includeMemoryDetails, now: now) : .empty
             let network: NetworkSnapshot
             if mask.includeNetwork {
                 network = sampleNetwork(
@@ -939,17 +1109,64 @@ final class SystemMetricsSampler {
                 network = .empty
             }
 
+            let ssdTemp = mask.includeSSDTemp ? sampleSSDTemperature(forceSlow: mask.forceSlowSensors, now: now) : nil
             let disk: DiskIOSnapshot
             if mask.includeDiskIO {
-                disk = sampleDiskIO(now: now)
+                let raw = sampleDiskIO(now: now)
+                disk = DiskIOSnapshot(
+                    readBytesPerSec: raw.readBytesPerSec,
+                    writeBytesPerSec: raw.writeBytesPerSec,
+                    sessionReadBytes: raw.sessionReadBytes,
+                    sessionWriteBytes: raw.sessionWriteBytes,
+                    temperatureCelsius: ssdTemp
+                )
             } else {
                 diskCounters.resetBaseline()
-                disk = .empty
+                disk = DiskIOSnapshot(
+                    readBytesPerSec: 0,
+                    writeBytesPerSec: 0,
+                    sessionReadBytes: 0,
+                    sessionWriteBytes: 0,
+                    temperatureCelsius: ssdTemp
+                )
             }
 
-            let battery = mask.includeBattery
-                ? sampleBattery(forceSlow: mask.forceSlowSensors, includeSystemPower: mask.includeSystemPower, now: now)
-                : .empty
+            let batTemp = mask.includeBatteryTemp ? sampleBatteryTemperature(forceSlow: mask.forceSlowSensors, now: now) : nil
+            let battery: BatterySnapshot
+            if mask.includeBattery {
+                let raw = sampleBattery(forceSlow: mask.forceSlowSensors, includeSystemPower: mask.includeSystemPower, now: now)
+                battery = BatterySnapshot(
+                    isPresent: raw.isPresent,
+                    watts: raw.watts,
+                    systemWatts: raw.systemWatts,
+                    isCharging: raw.isCharging,
+                    externalConnected: raw.externalConnected,
+                    fullyCharged: raw.fullyCharged,
+                    capacityPercent: raw.capacityPercent,
+                    timeRemainingMinutes: raw.timeRemainingMinutes,
+                    cycleCount: raw.cycleCount,
+                    adapterWatts: raw.adapterWatts,
+                    healthPercent: raw.healthPercent,
+                    temperatureCelsius: batTemp ?? raw.temperatureCelsius
+                )
+            } else if let batTemp {
+                battery = BatterySnapshot(
+                    isPresent: true,
+                    watts: 0,
+                    systemWatts: nil,
+                    isCharging: false,
+                    externalConnected: false,
+                    fullyCharged: false,
+                    capacityPercent: 0,
+                    timeRemainingMinutes: nil,
+                    cycleCount: 0,
+                    adapterWatts: 0,
+                    healthPercent: nil,
+                    temperatureCelsius: batTemp
+                )
+            } else {
+                battery = .empty
+            }
 
             return MetricsSnapshot(
                 cpu: cpu,
@@ -1141,7 +1358,7 @@ final class SystemMetricsSampler {
         )
     }
 
-    func sampleMemory(includeDetails: Bool = false) -> MemorySnapshot {
+    func sampleMemory(includeDetails: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> MemorySnapshot {
         guard pageSizeBytes > 0 else { return .empty }
 
         var vmStats = vm_statistics64()
@@ -1171,7 +1388,6 @@ final class SystemMetricsSampler {
 
         var swapUsed: UInt64 = 0
         var swapTotal: UInt64 = 0
-        var pressureLevel = 1
         if includeDetails {
             var swap = xsw_usage()
             var swapSize = MemoryLayout<xsw_usage>.size
@@ -1179,11 +1395,14 @@ final class SystemMetricsSampler {
                 swapUsed = UInt64(swap.xsu_used)
                 swapTotal = UInt64(swap.xsu_total)
             }
+        }
+        if includeDetails || lastPressureUptime == nil || (now - (lastPressureUptime ?? 0)) >= 4.0 {
             var rawPressure: Int32 = 1
             var pSize = MemoryLayout<Int32>.size
             if sysctlbyname("kern.memorystatus_vm_pressure_level", &rawPressure, &pSize, nil, 0) == 0 {
-                pressureLevel = Int(rawPressure)
+                lastPressureLevel = Int(rawPressure)
             }
+            lastPressureUptime = now
         }
 
         return MemorySnapshot(
@@ -1195,7 +1414,7 @@ final class SystemMetricsSampler {
             usedBytes: min(usedBytes, totalPhysicalMemory),
             swapUsedBytes: swapUsed,
             swapTotalBytes: swapTotal,
-            pressureLevel: pressureLevel
+            pressureLevel: lastPressureLevel
         )
     }
 
@@ -1289,6 +1508,30 @@ final class SystemMetricsSampler {
             }
         }
         return preferredIP ?? fallbackEnIP
+    }
+
+    private func sampleGPUTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
+        if forceSlow || lastGPUThermalUptime == nil || (now - (lastGPUThermalUptime ?? 0)) >= 4.0 {
+            lastGPUThermal = smcReader.readGPUTemperature() ?? thermalReader.readGPUTemperature()
+            lastGPUThermalUptime = now
+        }
+        return lastGPUThermal
+    }
+
+    private func sampleSSDTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
+        if forceSlow || lastSSDThermalUptime == nil || (now - (lastSSDThermalUptime ?? 0)) >= 4.0 {
+            lastSSDThermal = thermalReader.readSSDTemperature() ?? smcReader.readSSDTemperature()
+            lastSSDThermalUptime = now
+        }
+        return lastSSDThermal
+    }
+
+    private func sampleBatteryTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
+        if forceSlow || lastBatteryThermalUptime == nil || (now - (lastBatteryThermalUptime ?? 0)) >= 4.0 {
+            lastBatteryThermal = thermalReader.readBatteryTemperature() ?? smcReader.readBatteryTemperature()
+            lastBatteryThermalUptime = now
+        }
+        return lastBatteryThermal
     }
 
     func sampleDiskIO(now: TimeInterval) -> DiskIOSnapshot {

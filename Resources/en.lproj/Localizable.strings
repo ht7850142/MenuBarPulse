@@ -70,14 +70,18 @@
 "mem.pressure.critical" = "High";
 
 /* Tooltips */
-"slot.tooltip.merged" = "MenuBarPulse · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.merged" = "MenuBarPulse · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.core" = "Core Monitors (Net / Disk / CPU / GPU / Mem) · Click: Dashboard";
-"slot.tooltip.network" = "Network Speed · Click: Dashboard · Right-click: Menu · ⌘-Drag";
-"slot.tooltip.disk" = "Disk I/O · Click: Dashboard · Right-click: Menu · ⌘-Drag";
-"slot.tooltip.cpu" = "CPU & Temp · Click: Dashboard · Right-click: Menu · ⌘-Drag";
-"slot.tooltip.gpu" = "GPU Usage · Click: Dashboard · Right-click: Menu · ⌘-Drag";
-"slot.tooltip.memory" = "Memory Usage · Click: Dashboard · Right-click: Menu · ⌘-Drag";
-"slot.tooltip.battery" = "Battery & Power · Click: Dashboard · Right-click: Menu · ⌘-Drag";
+"slot.tooltip.network" = "Network Speed · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.disk" = "Disk I/O · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.cpu" = "CPU Usage · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.cpu_temp" = "CPU Temperature · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.gpu" = "GPU Usage · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.gpu_temp" = "GPU Temperature · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.ssd_temp" = "SSD Temperature · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.memory" = "Memory Usage · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.battery" = "Battery & Power · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.battery_temp" = "Battery Temperature · Click: Dashboard · ⌘-Drag";
 "collapse.tooltip.toggle" = "Click: Expand / Collapse Icons · Right-click: Dashboard";
 "collapse.tooltip.separator" = "⌘-Drag menu bar icons left of this line to collapse them";
 "collapse.a11y.toggle" = "Toggle Menu Bar Collapse";
@@ -96,6 +100,7 @@
 "card.processes" = "Processes";
 
 "cpu.split" = "User %d%% · Sys %d%%";
+"cpu.peak_tooltip" = "Peak %@ · %d sensors";
 "gpu.mem" = "VRAM %@";
 "gpu.render" = "Render %d%%";
 "gpu.unavailable" = "N/A";
@@ -150,8 +155,11 @@
 "settings.mod.cpu" = "CPU Usage";
 "settings.mod.cpu_temp" = "CPU Temp";
 "settings.mod.gpu" = "GPU Usage";
+"settings.mod.gpu_temp" = "GPU Temp";
+"settings.mod.ssd_temp" = "SSD Temp";
 "settings.mod.memory" = "Memory";
-"settings.mod.battery" = "Battery (Power & %)";
+"settings.mod.battery" = "Battery";
+"settings.mod.battery_temp" = "Battery Temp";
 
 "settings.layout_style" = "Layout & Style";
 "settings.row.layout" = "Layout";
@@ -179,70 +187,6 @@
 "settings.general" = "General";
 "settings.row.language" = "Language";
 "settings.launch_at_login" = "Launch at Login";
-
-/* Context Menu */
-"menu.header.cpu" = "CPU & Temperature";
-"menu.header.memory" = "Memory";
-"menu.header.network" = "Network";
-"menu.header.disk" = "Disk I/O";
-"menu.header.battery" = "Battery & Power";
-"menu.header.monitors" = "Modules";
-"menu.header.layout" = "Layout";
-"menu.header.netscope" = "Network Scope";
-"menu.header.batstyle" = "Battery Style";
-"menu.header.memstyle" = "Memory Style";
-"menu.header.units" = "Units";
-"menu.header.appearance" = "Appearance & Interval";
-"menu.header.collapse_mode" = "Collapse Mode";
-"menu.header.interaction" = "Interaction";
-"menu.header.collapse_icon" = "Button Style";
-"menu.header.top_cpu" = "Top 3 CPU (Weighted Avg)";
-"menu.header.top_mem" = "Top 3 Memory (Dedup)";
-"menu.header.top_mem_age" = "Top 3 Memory (Dedup · %ds ago)";
-
-"menu.cpu.summary" = "CPU %d%% · Temp %@";
-"menu.cpu.summary_gpu" = "CPU %d%% · Temp %@ · GPU %d%%";
-"menu.cpu.detail" = "   User %d%% · Sys %d%% · Peak %@";
-"menu.mem.summary" = "Used %@ / %@ (%d%% · Pressure %@)";
-"menu.mem.detail" = "   App %@ · Wired %@ · Comp %@ · Swap %@";
-"menu.net.no_iface" = "No active physical NIC";
-"menu.net.primary_tag" = "%@ (Main)";
-"menu.net.detail" = "   NIC %@%@ · Total ↓%@ ↑%@";
-"menu.disk.speed" = "Read %@   Write %@";
-"menu.disk.detail" = "   Total Read %@ · Write %@";
-"menu.bat.none" = "No built-in battery (AC)";
-"menu.bat.none_detail" = "   Desktop or no battery info";
-"menu.bat.summary" = "Battery %d%% · %@ (%@)";
-"menu.bat.cycles" = "%d cycles";
-"menu.bat.adapter" = "Adapter %dW";
-
-"menu.top_proc" = "Top Processes (Top 3)";
-"menu.resample" = "Resample Now";
-"menu.open_am" = "Open Activity Monitor…";
-"menu.expand_icons" = "Expand Hidden Icons";
-"menu.collapse_icons" = "Collapse Left Icons";
-"menu.display_settings" = "Live Monitors (Always On)";
-"menu.collapse_settings" = "Icon Collapsing (On Demand)";
-"menu.show_network" = "Show Network Speed";
-"menu.show_disk" = "Show Disk I/O";
-"menu.show_cpu" = "Show CPU Usage";
-"menu.show_cpu_temp" = "Show CPU Temperature";
-"menu.show_gpu" = "Show GPU Usage";
-"menu.show_memory" = "Show Memory";
-"menu.show_battery" = "Show Battery";
-"menu.restore_defaults" = "Restore Default Monitors";
-"menu.unit.speed" = "Speed: %@";
-"menu.unit.temp" = "Temp: %@";
-"menu.refresh_every" = "Refresh every %ds";
-"menu.collapse.enable" = "Enable Icon Collapsing";
-"menu.collapse.hover" = "Hover Button to Expand";
-"menu.collapse.hotkey" = "Global Hotkey (⌃⌥H)";
-"menu.collapse.reset" = "Reset Default Positions";
-"menu.collapse.sys" = "Open System Menu Bar Settings…";
-"menu.collapse.help" = "How to Collapse Other Apps…";
-"menu.collapse.tip" = "⌘-Drag apps left of | to hide; monitors can also be ⌘-dragged";
-"menu.self_mem" = "Self memory footprint: %.1f MB";
-"menu.quit" = "Quit MenuBarPulse";
 
 /* Alerts */
 "alert.help.title" = "How to Collapse Menu Bar Icons";
