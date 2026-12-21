@@ -3,14 +3,9 @@ import AppKit
 /// 管理状态栏监控槽位（支持紧凑单条 / 双块 / 全独立分块，及按需重绘与 ⌘ 拖动排序）
 @MainActor
 final class MonitorBarController {
-    private struct RenderKey: Equatable {
-        let model: MonitorStatusRenderer.SlotRenderModel
-        let scale: CGFloat
-    }
-
     private var items: [MonitorSlot: NSStatusItem] = [:]
-    private var slotModules: [MonitorSlot: [MonitorModule]] = [:]
-    private var lastRenderKeys: [MonitorSlot: RenderKey] = [:]
+    private var renderers: [MonitorSlot: MonitorStatusRenderer.SlotRenderer] = [:]
+    private var mixedScales = false
 
     var onSelectItem: ((NSStatusItem) -> Void)?
 
@@ -34,13 +29,12 @@ final class MonitorBarController {
 
         // 按从右向左创建顺序同步槽位
         for (slot, modules) in desired {
-            slotModules[slot] = modules
+            renderers[slot] = MonitorStatusRenderer.SlotRenderer(modules: modules)
             let targetWidth = MonitorStatusRenderer.slotWidth(modules: modules, settings: settings)
             if let existing = items[slot] {
                 if abs(existing.length - targetWidth) > 0.1 {
                     existing.length = targetWidth
                 }
-                lastRenderKeys[slot] = nil
             } else {
                 items[slot] = createItem(for: slot, width: targetWidth)
             }
@@ -53,18 +47,18 @@ final class MonitorBarController {
             return
         }
 
-        for slot in MonitorSlot.allCases {
-            guard let item = items[slot],
-                  let button = item.button,
-                  let modules = slotModules[slot] else { continue }
-            renderSingleSlot(
-                slot,
-                modules: modules,
-                button: button,
-                snapshot: snapshot,
-                settings: settings,
-                force: force
-            )
+        if force {
+            mixedScales = Set(NSScreen.screens.map(\.backingScaleFactor)).count > 1
+        }
+        for (slot, renderer) in renderers {
+            guard let button = items[slot]?.button else { continue }
+            let scale = button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
+            if let image = renderer.updatedImage(
+                snapshot: snapshot, settings: settings, scale: scale,
+                mixedScales: mixedScales, force: force
+            ) {
+                button.image = image
+            }
         }
     }
 
@@ -73,8 +67,7 @@ final class MonitorBarController {
             removeSlot(slot)
         }
         items.removeAll()
-        slotModules.removeAll()
-        lastRenderKeys.removeAll()
+        renderers.removeAll()
     }
 
     func refreshTooltips() {
@@ -98,8 +91,7 @@ final class MonitorBarController {
     }
 
     private func removeSlot(_ slot: MonitorSlot) {
-        lastRenderKeys.removeValue(forKey: slot)
-        slotModules.removeValue(forKey: slot)
+        renderers.removeValue(forKey: slot)
         if let removed = items.removeValue(forKey: slot) {
             removed.menu = nil
             NSStatusBar.system.removeStatusItem(removed)
@@ -119,35 +111,6 @@ final class MonitorBarController {
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         return item
-    }
-
-    private func renderSingleSlot(
-        _ slot: MonitorSlot,
-        modules: [MonitorModule],
-        button: NSStatusBarButton,
-        snapshot: MetricsSnapshot,
-        settings: DisplaySettings,
-        force: Bool
-    ) {
-        let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snapshot, settings: settings)
-        let scale = button.window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2.0
-        let key = RenderKey(
-            model: model,
-            scale: scale
-        )
-
-        if !force && lastRenderKeys[slot] == key {
-            return
-        }
-
-        lastRenderKeys[slot] = key
-        button.image = MonitorStatusRenderer.renderSlot(
-            modules: modules,
-            model: model,
-            settings: settings,
-            appearance: nil,
-            scale: scale
-        )
     }
 
     @objc private func handleSlotClick(_ sender: NSStatusBarButton) {

@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 
 /// 监控指标单元（按从右向左默认顺序排列，视觉从左到右为：网速 | 磁盘 | CPU | CPU温度 | GPU | GPU温度 | 硬盘温度 | 内存 | 电池 | 电池温度）
@@ -77,6 +78,28 @@ enum MonitorSlot: String, CaseIterable, Sendable {
     }
 }
 
+/// 状态栏、概览和单核条共用采样原值，温度始终按摄氏度判断。
+struct AlertThresholds: Sendable {
+    let yellow: Double
+    var orange: Double = .infinity
+    let red: Double
+
+    static let cpuUsage = Self(yellow: 0.60, orange: 0.75, red: 0.90)
+    static let cpuTemperature = Self(yellow: 65, red: 80)
+    static let gpuUsage = Self(yellow: 0.50, orange: 0.75, red: 0.90)
+    static let gpuTemperature = Self(yellow: 65, orange: 75, red: 90)
+    // HID/SMC 传感器不提供 NVMe 控制器的温度阈值。这里是应用提醒值。
+    static let ssdTemperature = Self(yellow: 60, red: 70)
+    static let batteryTemperature = Self(yellow: 35, orange: 38, red: 45)
+
+    func tier(for value: Double?) -> Int {
+        guard let value, value.isFinite else { return 0 }
+        if value >= red { return 3 }
+        if value >= orange { return 2 }
+        return value >= yellow ? 1 : 0
+    }
+}
+
 /// 单个状态栏槽位的纯 AppKit 位图渲染器（支持紧凑单条 / 双块 / 全独立分块，及局部脏检查）
 @MainActor
 enum MonitorStatusRenderer {
@@ -118,9 +141,15 @@ enum MonitorStatusRenderer {
         let colorID: ObjectIdentifier
     }
 
+    private struct LineKey: Hashable {
+        let text: String
+        let attributes: AttrCacheKey
+    }
+
     private static let barHeight: CGFloat = 22.0
     private static let outerPadding: CGFloat = 1.0
     private static let moduleGap: CGFloat = 5.0
+    private static let networkArrowWidth: CGFloat = 7.0
 
     private static let templatePrimaryColor: NSColor = .black
     private static let templateSecondaryColor: NSColor = NSColor.black.withAlphaComponent(0.78)
@@ -142,6 +171,7 @@ enum MonitorStatusRenderer {
 
     private static var attrCache: [AttrCacheKey: [NSAttributedString.Key: Any]] = [:]
     private static var measureAttrCache: [ObjectIdentifier: [NSAttributedString.Key: Any]] = [:]
+    private static var lineCache: [LineKey: (NSAttributedString, NSSize)] = [:]
     private static let maxAttrCacheEntries = 128
 
     private static let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
@@ -273,17 +303,7 @@ enum MonitorStatusRenderer {
             )
 
         case .cpu:
-            var tier = 0
-            if isPressure {
-                let load = snapshot.cpu.totalRatio
-                if load >= 0.90 {
-                    tier = 3
-                } else if load >= 0.75 {
-                    tier = 2
-                } else if load >= 0.50 {
-                    tier = 1
-                }
-            }
+            let tier = isPressure ? AlertThresholds.cpuUsage.tier(for: snapshot.cpu.totalRatio) : 0
             return ModuleRenderModel(
                 module: .cpu,
                 content: .cpu(usageText: "\(snapshot.cpu.totalPercentageInt)%"),
@@ -291,12 +311,7 @@ enum MonitorStatusRenderer {
             )
 
         case .cpuTemp:
-            var tier = 0
-            if isPressure, let temp = snapshot.cpu.temperatureCelsius {
-                if temp >= 90.0 { tier = 3 }
-                else if temp >= 75.0 { tier = 2 }
-                else if temp >= 65.0 { tier = 1 }
-            }
+            let tier = isPressure ? AlertThresholds.cpuTemperature.tier(for: snapshot.cpu.temperatureCelsius) : 0
             return ModuleRenderModel(
                 module: .cpuTemp,
                 content: .temperature(
@@ -307,16 +322,7 @@ enum MonitorStatusRenderer {
             )
 
         case .gpu:
-            var tier = 0
-            if isPressure && snapshot.gpu.isAvailable {
-                if snapshot.gpu.utilizationRatio >= 0.90 {
-                    tier = 3
-                } else if snapshot.gpu.utilizationRatio >= 0.75 {
-                    tier = 2
-                } else if snapshot.gpu.utilizationRatio >= 0.50 {
-                    tier = 1
-                }
-            }
+            let tier = isPressure && snapshot.gpu.isAvailable ? AlertThresholds.gpuUsage.tier(for: snapshot.gpu.utilizationRatio) : 0
             let text = snapshot.gpu.isAvailable ? "\(snapshot.gpu.utilizationPercentageInt)%" : "--%"
             return ModuleRenderModel(
                 module: .gpu,
@@ -325,12 +331,7 @@ enum MonitorStatusRenderer {
             )
 
         case .gpuTemp:
-            var tier = 0
-            if isPressure, let temp = snapshot.gpu.temperatureCelsius {
-                if temp >= 90.0 { tier = 3 }
-                else if temp >= 75.0 { tier = 2 }
-                else if temp >= 65.0 { tier = 1 }
-            }
+            let tier = isPressure ? AlertThresholds.gpuTemperature.tier(for: snapshot.gpu.temperatureCelsius) : 0
             return ModuleRenderModel(
                 module: .gpuTemp,
                 content: .temperature(
@@ -341,12 +342,7 @@ enum MonitorStatusRenderer {
             )
 
         case .ssdTemp:
-            var tier = 0
-            if isPressure, let temp = snapshot.disk.temperatureCelsius {
-                if temp >= 70.0 { tier = 3 }
-                else if temp >= 55.0 { tier = 2 }
-                else if temp >= 45.0 { tier = 1 }
-            }
+            let tier = isPressure ? AlertThresholds.ssdTemperature.tier(for: snapshot.disk.temperatureCelsius) : 0
             return ModuleRenderModel(
                 module: .ssdTemp,
                 content: .temperature(
@@ -357,12 +353,7 @@ enum MonitorStatusRenderer {
             )
 
         case .batteryTemp:
-            var tier = 0
-            if isPressure, let temp = snapshot.battery.temperatureCelsius {
-                if temp >= 45.0 { tier = 3 }
-                else if temp >= 38.0 { tier = 2 }
-                else if temp >= 35.0 { tier = 1 }
-            }
+            let tier = isPressure ? AlertThresholds.batteryTemperature.tier(for: snapshot.battery.temperatureCelsius) : 0
             return ModuleRenderModel(
                 module: .batteryTemp,
                 content: .temperature(
@@ -373,27 +364,18 @@ enum MonitorStatusRenderer {
             )
 
         case .memory:
-            var tier = 0
-            if isPressure {
-                let ratio = snapshot.memory.usedRatio
-                let pressure = snapshot.memory.pressureLevel
-                if ratio >= 0.88 || pressure >= 4 {
-                    tier = 3
-                } else if ratio >= 0.78 || pressure >= 2 {
-                    tier = 2
-                } else if ratio >= 0.65 {
-                    tier = 1
-                }
-            }
-            let pctText = "\(snapshot.memory.usedPercentageInt)%"
-            let sizeText = MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes)
+            let tier = isPressure ? snapshot.memory.pressureAlertTier : 0
+            // 模型本身就是重绘依据。隐藏的读数不参与格式化和比较，告警始终看原始值。
+            let style = settings.memoryStyle
+            let percent = style == .usedBytes ? 0 : snapshot.memory.usedPercentageInt
+            let showSize = style == .usedBytes || style == .barPercentAndBytes
             return ModuleRenderModel(
                 module: .memory,
                 content: .memory(
-                    style: settings.memoryStyle,
-                    percentText: pctText,
-                    sizeText: sizeText,
-                    percent: snapshot.memory.usedPercentageInt
+                    style: style,
+                    percentText: style == .usedBytes ? "" : "\(percent)%",
+                    sizeText: showSize ? MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes) : "",
+                    percent: percent
                 ),
                 alertTier: tier
             )
@@ -414,14 +396,17 @@ enum MonitorStatusRenderer {
                     }
                 }
             }
+            let style = settings.batteryStyle
+            let showPower = style != .iconAndPercent
+            let showPercent = style != .powerOnly
             return ModuleRenderModel(
                 module: .battery,
                 content: .battery(
-                    style: settings.batteryStyle,
-                    wattsText: bat.isPresent ? MetricsFormatter.formatCompactWatts(bat) : "--W",
-                    percent: bat.isPresent ? bat.capacityPercent : 0,
+                    style: style,
+                    wattsText: showPower ? MetricsFormatter.formatCompactWatts(bat) : "",
+                    percent: showPercent && bat.isPresent ? bat.capacityPercent : 0,
                     isCharging: bat.isPresent && bat.isCharging,
-                    isExternal: bat.isPresent && bat.externalConnected
+                    isExternal: showPower && bat.isPresent && bat.externalConnected
                 ),
                 alertTier: tier
             )
@@ -445,7 +430,21 @@ enum MonitorStatusRenderer {
         appearance: NSAppearance? = nil,
         scale: CGFloat
     ) -> NSImage {
-        _ = scale
+        return drawingImage(modules: modules, model: model, settings: settings, appearance: appearance, canvas: nil)
+    }
+
+    private enum Palette {
+        case template, dark, light
+
+        @MainActor static var current: Self {
+            NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        }
+    }
+
+    private static func drawingImage(
+        modules: [MonitorModule], model: SlotRenderModel, settings: DisplaySettings,
+        appearance: NSAppearance?, canvas: SlotCanvas?
+    ) -> NSImage {
         let width = max(1.0, slotWidth(modules: modules, settings: settings))
         let size = NSSize(width: width, height: barHeight)
         let useDynamicColor = model.modules.contains { $0.alertTier != 0 }
@@ -454,104 +453,9 @@ enum MonitorStatusRenderer {
         let image = NSImage(size: size, flipped: false) { _ in
             MainActor.assumeIsolated {
                 let drawBody: @MainActor () -> Void = {
-                    let isDark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                    let primaryColor: NSColor = useDynamicColor
-                        ? (isDark ? darkPrimaryColor : lightPrimaryColor)
-                        : templatePrimaryColor
-                    let secondaryColor: NSColor = useDynamicColor
-                        ? (isDark ? darkSecondaryColor : lightSecondaryColor)
-                        : templateSecondaryColor
-                    let trackColor: NSColor = useDynamicColor
-                        ? (isDark ? darkTrackColor : lightTrackColor)
-                        : templateTrackColor
-                    let dividerColor: NSColor = useDynamicColor
-                        ? (isDark ? darkDividerColor : lightDividerColor)
-                        : templateDividerColor
-
-                    var x = outerPadding
-                    for (index, modModel) in model.modules.enumerated() {
-                        let w = moduleContentWidth(modModel.module, settings: settings)
-                        let rect = NSRect(x: x, y: 0, width: w, height: barHeight)
-                        let accentColor = accentColor(for: modModel.alertTier, fallback: primaryColor)
-
-                        switch modModel.content {
-                        case let .network(up, down, _):
-                            drawDualSpeedBlock(
-                                in: rect,
-                                topLabel: "↑", topValue: up,
-                                bottomLabel: "↓", bottomValue: down,
-                                labelFont: arrowFont, labelWidth: 7.0,
-                                primaryColor: primaryColor, labelColor: secondaryColor
-                            )
-
-                        case let .disk(read, write):
-                            drawDualSpeedBlock(
-                                in: rect,
-                                topLabel: "R", topValue: read,
-                                bottomLabel: "W", bottomValue: write,
-                                labelFont: captionFont, labelWidth: 7.5,
-                                primaryColor: primaryColor, labelColor: secondaryColor
-                            )
-
-                        case let .cpu(usageText):
-                            drawLine("CPU", font: captionFont, color: secondaryColor,
-                                     in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                            drawLine(usageText, font: valueFont, color: accentColor,
-                                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-                        case let .gpu(usageText):
-                            drawLine("GPU", font: captionFont, color: secondaryColor,
-                                     in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                            drawLine(usageText, font: valueFont, color: accentColor,
-                                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-                        case let .temperature(caption, tempText):
-                            drawLine(caption, font: captionFont, color: secondaryColor,
-                                     in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                            drawLine(tempText, font: valueFont, color: accentColor,
-                                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-                        case let .memory(style, percentText, sizeText, percent):
-                            drawMemoryBlock(
-                                in: rect,
-                                style: style,
-                                percentText: percentText,
-                                sizeText: sizeText,
-                                percent: percent,
-                                alertTier: modModel.alertTier,
-                                primaryColor: primaryColor,
-                                captionColor: secondaryColor,
-                                trackColor: trackColor,
-                                accentColor: accentColor
-                            )
-
-                        case let .battery(style, wattsText, percent, isCharging, isExternal):
-                            drawBatteryBlock(
-                                in: rect,
-                                style: style,
-                                wattsText: wattsText,
-                                percent: percent,
-                                isCharging: isCharging,
-                                isExternal: isExternal,
-                                isTemplate: !useDynamicColor,
-                                alertTier: modModel.alertTier,
-                                isDark: isDark,
-                                primaryColor: primaryColor,
-                                captionColor: secondaryColor,
-                                trackColor: trackColor,
-                                accentColor: accentColor
-                            )
-                        }
-
-                        x += w
-                        if index < model.modules.count - 1 {
-                            let dividerW: CGFloat = 0.75
-                            let dividerX = x + (moduleGap - dividerW) / 2.0
-                            dividerColor.setFill()
-                            NSBezierPath(rect: NSRect(x: dividerX, y: 4.5, width: dividerW, height: 13.0)).fill()
-                            x += moduleGap
-                        }
-                    }
+                    if let canvas, let target = NSGraphicsContext.current?.cgContext,
+                       canvas.drawColor(model: model, settings: settings, into: target) { return }
+                    draw(model: model, settings: settings, palette: useDynamicColor ? .current : .template)
                 }
 
                 if useDynamicColor, let resolved = explicitAppearance {
@@ -570,9 +474,245 @@ enum MonitorStatusRenderer {
         return image
     }
 
+    /// 每个槽位只保留一个画布。告警色由 AppKit 在每次绘制时按实际外观解析。
+    @MainActor
+    final class SlotRenderer {
+        private let modules: [MonitorModule]
+        private var lastModel: SlotRenderModel?
+        private var lastScale: CGFloat?
+        private var lastSettings: DisplaySettings?
+        private var canvas: SlotCanvas?
+
+        init(modules: [MonitorModule]) {
+            self.modules = modules
+        }
+
+        /// 返回 nil 表示可见内容没有变化。多种屏幕比例并存时保留矢量绘制。
+        func updatedImage(
+            snapshot: MetricsSnapshot, settings: DisplaySettings, scale: CGFloat,
+            mixedScales: Bool, force: Bool = false
+        ) -> NSImage? {
+            let model = makeSlotModel(modules: modules, snapshot: snapshot, settings: settings)
+            let rasterScale = mixedScales ? nil : scale
+            // 单个模块宽度可能变化，即使整个槽位的总宽度不变。
+            if force || lastScale != rasterScale || lastSettings != settings {
+                canvas = nil
+                lastSettings = settings
+            } else if lastModel == model {
+                return nil
+            }
+            lastScale = rasterScale
+            lastModel = model
+
+            if let rasterScale {
+                if canvas == nil {
+                    let size = NSSize(width: slotWidth(modules: modules, settings: settings), height: barHeight)
+                    canvas = SlotCanvas(size: size, scale: rasterScale)
+                }
+                if model.modules.contains(where: { $0.alertTier != 0 }) {
+                    return drawingImage(modules: modules, model: model, settings: settings, appearance: nil, canvas: canvas)
+                }
+                if let image = canvas?.templateImage(model: model, settings: settings) { return image }
+            }
+            canvas = nil
+            return renderSlot(modules: modules, model: model, settings: settings, scale: scale)
+        }
+    }
+
+    /// 按实际像素大小复用一张 RGB 画布，保留透明度和电池镂空。
+    /// 单色时只提交透明度通道，彩色时按当前外观绘制。每份快照独立于后续更新。
+    @MainActor
+    private final class SlotCanvas {
+        private let size: NSSize
+        private let graphics: NSGraphicsContext
+        private var previous: SlotRenderModel?
+        private var lastPalette: Palette?
+
+        init?(size: NSSize, scale: CGFloat) {
+            guard size.width > 0, scale == 1 || scale == 2 || scale == 3,
+                  let rgb = CGContext(
+                    data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
+                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                  ) else { return nil }
+            self.size = size
+            rgb.scaleBy(x: scale, y: scale)
+            graphics = NSGraphicsContext(cgContext: rgb, flipped: false)
+        }
+
+        private func update(model: SlotRenderModel, settings: DisplaySettings, palette: Palette) {
+            if palette != lastPalette {
+                graphics.cgContext.clear(CGRect(origin: .zero, size: size))
+                previous = nil
+                lastPalette = palette
+            }
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = graphics
+            draw(model: model, settings: settings, palette: palette, previous: previous)
+            NSGraphicsContext.restoreGraphicsState()
+            previous = model
+        }
+
+        func drawColor(model: SlotRenderModel, settings: DisplaySettings, into target: CGContext) -> Bool {
+            let rgb = graphics.cgContext
+            guard target.width == rgb.width, target.height == rgb.height else { return false }
+            update(model: model, settings: settings, palette: .current)
+            guard let frame = rgb.makeImage() else { return false }
+            target.draw(frame, in: CGRect(origin: .zero, size: size))
+            return true
+        }
+
+        func templateImage(model: SlotRenderModel, settings: DisplaySettings) -> NSImage? {
+            update(model: model, settings: settings, palette: .template)
+
+            let rgb = graphics.cgContext
+            guard let pixels = rgb.data,
+                  let mask = CGContext(
+                    data: nil, width: rgb.width, height: rgb.height,
+                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                    bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
+                  ), let output = mask.data else { return nil }
+            // 上面的 little-endian premultipliedFirst 以 BGRA 存放，直接抽取第 4 字节。
+            let h = vImagePixelCount(rgb.height), w = vImagePixelCount(rgb.width)
+            var source = vImage_Buffer(data: pixels, height: h, width: w, rowBytes: rgb.bytesPerRow)
+            var result = vImage_Buffer(data: output, height: h, width: w, rowBytes: mask.bytesPerRow)
+            let status = vImageExtractChannel_ARGB8888(&source, &result, 3, vImage_Flags(kvImageDoNotTile))
+            guard status == kvImageNoError, let alpha = mask.makeImage() else { return nil }
+            let image = NSImage(cgImage: alpha, size: size)
+            image.isTemplate = true
+            return image
+        }
+    }
+
+    private static func draw(
+        model: SlotRenderModel, settings: DisplaySettings,
+        palette: Palette, previous: SlotRenderModel? = nil
+    ) {
+        let isDark = palette == .dark
+        let useDynamicColor = palette != .template
+        let primaryColor: NSColor = useDynamicColor
+            ? (isDark ? darkPrimaryColor : lightPrimaryColor)
+            : templatePrimaryColor
+        let secondaryColor: NSColor = useDynamicColor
+            ? (isDark ? darkSecondaryColor : lightSecondaryColor)
+            : templateSecondaryColor
+        let trackColor: NSColor = useDynamicColor
+            ? (isDark ? darkTrackColor : lightTrackColor)
+            : templateTrackColor
+        let dividerColor: NSColor = useDynamicColor
+            ? (isDark ? darkDividerColor : lightDividerColor)
+            : templateDividerColor
+
+        var x = outerPadding
+        for (index, modModel) in model.modules.enumerated() {
+            let w = moduleContentWidth(modModel.module, settings: settings)
+            let rect = NSRect(x: x, y: 0, width: w, height: barHeight)
+            x += w + moduleGap
+            if let previous {
+                // 同一帧的菜单栏副本可能使用不同的系统强调色。告警项需重新解析颜色。
+                guard modModel.alertTier != 0 || previous.modules[index] != modModel else { continue }
+                // 静态标题和箭头只画一次。配色、模块宽度或布局变化时会整体重建。
+                let dirty: NSRect
+                switch modModel.content {
+                case .cpu, .gpu, .temperature:
+                    dirty = rect.divided(atDistance: barHeight / 2, from: .minYEdge).slice
+                case .network:
+                    dirty = rect.divided(atDistance: networkArrowWidth, from: .minXEdge).remainder
+                default:
+                    // 两侧多擦除 1pt，覆盖电池外框的描边。
+                    dirty = rect.insetBy(dx: -1, dy: 0)
+                }
+                NSGraphicsContext.current?.cgContext.clear(dirty)
+            }
+            let accentColor = accentColor(for: modModel.alertTier, fallback: primaryColor)
+
+            switch modModel.content {
+            case let .network(up, down, _):
+                drawDualSpeedBlock(
+                    in: rect,
+                    topLabel: "↑", topValue: up,
+                    bottomLabel: "↓", bottomValue: down,
+                    labelFont: arrowFont, labelWidth: networkArrowWidth, drawLabels: previous == nil,
+                    primaryColor: primaryColor, labelColor: secondaryColor
+                )
+
+            case let .disk(read, write):
+                drawDualSpeedBlock(
+                    in: rect,
+                    topLabel: "R", topValue: read,
+                    bottomLabel: "W", bottomValue: write,
+                    labelFont: captionFont, labelWidth: 7.5,
+                    primaryColor: primaryColor, labelColor: secondaryColor
+                )
+
+            case let .cpu(usageText):
+                if previous == nil {
+                    drawLine("CPU", font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(usageText, font: valueFont, color: accentColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+            case let .gpu(usageText):
+                if previous == nil {
+                    drawLine("GPU", font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(usageText, font: valueFont, color: accentColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+            case let .temperature(caption, tempText):
+                if previous == nil {
+                    drawLine(caption, font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(tempText, font: valueFont, color: accentColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+            case let .memory(style, percentText, sizeText, percent):
+                drawMemoryBlock(
+                    in: rect,
+                    style: style,
+                    percentText: percentText,
+                    sizeText: sizeText,
+                    percent: percent,
+                    alertTier: modModel.alertTier,
+                    primaryColor: primaryColor,
+                    captionColor: secondaryColor,
+                    trackColor: trackColor,
+                    accentColor: accentColor
+                )
+
+            case let .battery(style, wattsText, percent, isCharging, isExternal):
+                drawBatteryBlock(
+                    in: rect,
+                    style: style,
+                    wattsText: wattsText,
+                    percent: percent,
+                    isCharging: isCharging,
+                    isExternal: isExternal,
+                    isTemplate: !useDynamicColor,
+                    alertTier: modModel.alertTier,
+                    isDark: isDark,
+                    primaryColor: primaryColor,
+                    captionColor: secondaryColor,
+                    trackColor: trackColor,
+                    accentColor: accentColor
+                )
+            }
+
+            if previous == nil && index < model.modules.count - 1 {
+                let dividerW: CGFloat = 0.75
+                let dividerX = rect.maxX + (moduleGap - dividerW) / 2.0
+                dividerColor.setFill()
+                NSBezierPath(rect: NSRect(x: dividerX, y: 4.5, width: dividerW, height: 13.0)).fill()
+            }
+        }
+    }
+
     // MARK: - 文本与各模块绘制
 
-    private static func accentColor(for alertTier: Int, fallback: NSColor) -> NSColor {
+    static func accentColor(for alertTier: Int, fallback: NSColor) -> NSColor {
         switch alertTier {
         case 4: return .systemGreen
         case 3: return .systemRed
@@ -613,9 +753,21 @@ enum MonitorStatusRenderer {
         align: NSTextAlignment
     ) {
         guard !text.isEmpty, rect.width > 0, rect.height > 0 else { return }
-        let attrs = textAttributes(font: font, color: color)
-        let str = text as NSString
-        let size = str.size(withAttributes: attrs)
+        // 合并槽位因网速改变而重绘时，复用其余文字。只存排版结果，颜色仍在绘制时解析。
+        let attributes = AttrCacheKey(fontID: ObjectIdentifier(font), colorID: ObjectIdentifier(color))
+        let key = LineKey(text: text, attributes: attributes)
+        let str: NSAttributedString
+        let size: NSSize
+        if let cached = lineCache[key] {
+            (str, size) = cached
+        } else {
+            str = NSAttributedString(string: text, attributes: textAttributes(font: font, color: color))
+            size = str.size()
+            if lineCache.count >= maxAttrCacheEntries {
+                lineCache.removeAll(keepingCapacity: true)
+            }
+            lineCache[key] = (str, size)
+        }
         let x: CGFloat
         switch align {
         case .right: x = rect.maxX - size.width
@@ -623,10 +775,11 @@ enum MonitorStatusRenderer {
         default: x = rect.minX
         }
 
-        NSGraphicsContext.saveGraphicsState()
-        NSBezierPath(rect: NSRect(x: rect.minX, y: rect.minY - 1.0, width: rect.width, height: rect.height + 2.0)).addClip()
-        str.draw(at: NSPoint(x: x, y: rect.maxY - size.height), withAttributes: attrs)
-        NSGraphicsContext.restoreGraphicsState()
+        let context = NSGraphicsContext.current?.cgContext
+        context?.saveGState()
+        context?.clip(to: rect.insetBy(dx: 0, dy: -1))
+        str.draw(at: NSPoint(x: x, y: rect.maxY - size.height))
+        context?.restoreGState()
     }
 
     private static func drawDualSpeedBlock(
@@ -637,6 +790,7 @@ enum MonitorStatusRenderer {
         bottomValue: String,
         labelFont: NSFont,
         labelWidth: CGFloat,
+        drawLabels: Bool = true,
         primaryColor: NSColor,
         labelColor: NSColor
     ) {
@@ -644,12 +798,16 @@ enum MonitorStatusRenderer {
         let valueW = rect.width - labelWidth
         let rowH: CGFloat = 10.2
 
-        drawLine(topLabel, font: labelFont, color: labelColor,
-                 in: NSRect(x: rect.minX, y: 10.8, width: labelWidth, height: rowH), align: .left)
+        if drawLabels {
+            drawLine(topLabel, font: labelFont, color: labelColor,
+                     in: NSRect(x: rect.minX, y: 10.8, width: labelWidth, height: rowH), align: .left)
+        }
         drawLine(topValue, font: speedFont, color: primaryColor,
                  in: NSRect(x: valueX, y: 10.8, width: valueW, height: rowH), align: .right)
-        drawLine(bottomLabel, font: labelFont, color: labelColor,
-                 in: NSRect(x: rect.minX, y: 1.0, width: labelWidth, height: rowH), align: .left)
+        if drawLabels {
+            drawLine(bottomLabel, font: labelFont, color: labelColor,
+                     in: NSRect(x: rect.minX, y: 1.0, width: labelWidth, height: rowH), align: .left)
+        }
         drawLine(bottomValue, font: speedFont, color: primaryColor,
                  in: NSRect(x: valueX, y: 1.0, width: valueW, height: rowH), align: .right)
     }

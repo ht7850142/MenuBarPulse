@@ -137,7 +137,8 @@
 "proc.activate_tooltip" = "クリックして「%@」を表示";
 "proc.none_cpu" = "高負荷プロセスなし";
 "proc.none_data" = "データなし";
-"proc.incomplete" = "一部の項目を確認できませんでした";
+"proc.partial" = "一部のみ";
+"proc.incomplete" = "一部の項目を確認できませんでした。更新して再試行できます。";
 
 /* Hover Scrub */
 "spark.ago_now" = "現在";

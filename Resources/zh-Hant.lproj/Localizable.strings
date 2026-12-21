@@ -137,7 +137,8 @@
 "proc.activate_tooltip" = "點擊嘗試切換到「%@」";
 "proc.none_cpu" = "暫無高佔用程序";
 "proc.none_data" = "暫無資料";
-"proc.incomplete" = "部分資料未能核實，稍後重新展開可重試";
+"proc.partial" = "部分結果";
+"proc.incomplete" = "部分資料未能核實，按重新整理可重試";
 
 /* Hover Scrub */
 "spark.ago_now" = "目前";

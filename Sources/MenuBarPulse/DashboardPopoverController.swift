@@ -220,7 +220,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     static let popoverHeight: CGFloat = 562
 
     private let preferences: PreferencesStore
-    private let popover = NSPopover()
+    private var popover: NSPopover?
     private var ranking = RankingCache()
 
     private var rootView: NSVisualEffectView?
@@ -301,10 +301,11 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private var lastClosedUptime: TimeInterval = 0
     private var ipResetWorkItem: DispatchWorkItem?
     private var idleUnloadWorkItem: DispatchWorkItem?
+    private var pendingRanking: DispatchWorkItem?
     private var cachedIPAddress: String?
     private var showingCopiedIP = false
-    private let chipName: String = SystemMetricsSampler.chipDisplayName()
-    private var cachedTopologySummary: String? = SystemMetricsSampler.cpuCoreTopologySummary()
+    private lazy var chipName = SystemMetricsSampler.chipDisplayName()
+    private lazy var cachedTopologySummary = SystemMetricsSampler.cpuCoreTopologySummary()
     private var lastBatteryIconName: String?
 
     var snapshotProvider: (() -> MetricsSnapshot)?
@@ -313,6 +314,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     var isCollapseEnabledProvider: (() -> Bool)?
 
     var onOpenChanged: ((Bool) -> Void)?
+    var onTabChanged: (() -> Void)?
     var onRequestSettingsUpdate: ((_ restartTimer: Bool) -> Void)?
     var onLanguageChanged: (() -> Void)?
     var onRequestTopProcesses: (() -> Void)?
@@ -325,20 +327,21 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     var onQuit: (() -> Void)?
 
     var isShown: Bool {
-        popover.isShown
+        popover?.isShown == true
+    }
+
+    var isOverviewShown: Bool {
+        isShown && currentTab == 0
     }
 
     init(preferences: PreferencesStore) {
         self.preferences = preferences
         super.init()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
     }
 
     func toggle(from item: NSStatusItem) {
         guard let button = item.button else { return }
-        if popover.isShown {
+        if let popover, popover.isShown {
             popover.performClose(nil)
             return
         }
@@ -351,7 +354,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     }
 
     func close() {
-        if popover.isShown {
+        if let popover, popover.isShown {
             popover.performClose(nil)
         }
     }
@@ -372,7 +375,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     }
 
     func unloadViewsIfClosed() {
-        guard !popover.isShown else { return }
+        guard !isShown else { return }
         unloadViews()
     }
 
@@ -383,9 +386,12 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         ipResetWorkItem = nil
         showingCopiedIP = false
         lastBatteryIconName = nil
+        cachedIPAddress = nil
 
         if detachContentController {
-            popover.contentViewController = nil
+            popover?.delegate = nil
+            popover?.contentViewController = nil
+            popover = nil
         }
         rootView = nil
         tabSegment = nil
@@ -461,7 +467,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     private func show(from button: NSStatusBarButton) {
         idleUnloadWorkItem?.cancel()
         idleUnloadWorkItem = nil
-        ensureViewLoaded()
+        let popover = ensureViewLoaded()
         lastAnchorButton = button
         popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverHeight)
         syncSettingsUI()
@@ -473,22 +479,26 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         if currentTab == 0 {
-            triggerRankingIfNeeded()
+            triggerRankingIfNeeded(deferred: true)
         }
         onOpenChanged?(true)
     }
 
     // MARK: - NSPopoverDelegate
 
+    func popoverWillClose(_ notification: Notification) {
+        cancelPendingRanking()
+    }
+
     func popoverDidClose(_ notification: Notification) {
         lastClosedUptime = ProcessInfo.processInfo.systemUptime
+        cancelPendingRanking()
         ipResetWorkItem?.cancel()
         ipResetWorkItem = nil
         showingCopiedIP = false
         idleUnloadWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self, !self.popover.isShown else { return }
-            self.unloadViews()
+            self?.unloadViewsIfClosed()
         }
         idleUnloadWorkItem = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 30, execute: work)
@@ -497,29 +507,46 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
 
     // MARK: - Data Updates & Ranking
 
-    func triggerRankingIfNeeded() {
+    func triggerRankingIfNeeded(deferred: Bool = false) {
         let start = ranking.begin(at: ProcessInfo.processInfo.systemUptime)
         if rootView != nil {
             rebuildTopProcessesUI()
         }
-        if start {
+        guard start else { return }
+        guard deferred else {
             onRequestTopProcesses?()
+            return
         }
+        // 只看一眼或直接切去设置时，避免启动 ps 和多组 footprint。
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingRanking = nil
+            guard self.isOverviewShown else {
+                self.ranking.cancelPending()
+                return
+            }
+            self.onRequestTopProcesses?()
+        }
+        pendingRanking = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(350), execute: work)
+    }
+
+    private func cancelPendingRanking() {
+        guard let pendingRanking else { return }
+        pendingRanking.cancel()
+        self.pendingRanking = nil
+        ranking.cancelPending()
     }
 
     func refreshTopProcessesNow() {
+        cancelPendingRanking()
         ranking.invalidate()
-        if ranking.begin(at: ProcessInfo.processInfo.systemUptime) {
-            if rootView != nil {
-                rebuildTopProcessesUI()
-            }
-            onRequestTopProcesses?()
-        }
+        triggerRankingIfNeeded()
     }
 
     func setTopProcesses(_ snapshot: TopProcessesSnapshot) {
         ranking.finish(snapshot, at: ProcessInfo.processInfo.systemUptime)
-        if rootView != nil {
+        if rootView != nil && currentTab == 0 {
             rebuildTopProcessesUI()
         }
     }
@@ -528,36 +555,35 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         guard rootView != nil else { return }
 
         let s = preferences.settings
-        let tempUnit = s.tempUnit
-        let speedUnit = s.speedUnit
-        let effectiveStep = ProcessInfo.processInfo.isLowPowerModeEnabled
-            ? max(2, s.refreshInterval * 2)
-            : max(1, s.refreshInterval)
-
+        let collapseOn = isCollapseEnabledProvider?() ?? s.collapseEnabled
+        footerCollapseButton?.isHidden = !collapseOn
+        footerCollapseButton?.title = isCollapsed ? L10n.tr("footer.expand_icons") : L10n.tr("footer.collapse_icons")
+        let lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         var subtitleParts = [chipName]
         if let topo = cachedTopologySummary {
             subtitleParts.append(topo)
         }
-        let lowPowerSuffix = ProcessInfo.processInfo.isLowPowerModeEnabled ? L10n.tr("subtitle.low_power") : ""
-        subtitleLabel?.stringValue = subtitleParts.joined(separator: " · ") + lowPowerSuffix
+        let subtitle = subtitleParts.joined(separator: " · ") + (lowPower ? L10n.tr("subtitle.low_power") : "")
+        if subtitleLabel?.stringValue != subtitle { subtitleLabel?.stringValue = subtitle }
+        guard currentTab == 0 else { return }
+
+        let tempUnit = s.tempUnit
+        let speedUnit = s.speedUnit
 
         // 1. CPU & GPU
         let cpu = snapshot.cpu
         cpuPercentLabel?.stringValue = "\(cpu.totalPercentageInt)%"
-        cpuPercentLabel?.textColor = statusTextColor(value: cpu.totalRatio, yellow: 0.50, orange: 0.75, red: 0.90)
+        cpuPercentLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.cpuUsage.tier(for: cpu.totalRatio), fallback: .labelColor)
         cpuTempLabel?.stringValue = MetricsFormatter.formatDetailedTemp(cpu.temperatureCelsius, unit: tempUnit)
-        if let tempC = cpu.temperatureCelsius {
-            cpuTempLabel?.textColor = statusTextColor(value: tempC, yellow: 65.0, orange: 75.0, red: 90.0, fallback: .secondaryLabelColor)
-        } else {
-            cpuTempLabel?.textColor = .secondaryLabelColor
-        }
+        cpuTempLabel?.textColor = MonitorStatusRenderer.accentColor(
+            for: AlertThresholds.cpuTemperature.tier(for: cpu.temperatureCelsius), fallback: .secondaryLabelColor
+        )
         if let peakC = cpu.peakTemperatureCelsius {
             cpuTempLabel?.toolTip = L10n.fmt("cpu.peak_tooltip", MetricsFormatter.formatDetailedTemp(peakC, unit: tempUnit), cpu.sensorCount)
         } else {
             cpuTempLabel?.toolTip = nil
         }
         cpuSplitLabel?.stringValue = L10n.fmt("cpu.split", cpu.userPercentageInt, cpu.systemPercentageInt)
-        cpuSparkline?.sampleStepSeconds = effectiveStep
         cpuSparkline?.update(primary: history.cpu.orderedValues)
         coreBarsView?.update(ratios: cpu.perCoreRatios)
 
@@ -567,10 +593,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         if showGPURow {
             let gpu = snapshot.gpu
             gpuPercentLabel?.stringValue = gpu.isAvailable ? "\(gpu.utilizationPercentageInt)%" : "--%"
-            gpuPercentLabel?.textColor = statusTextColor(value: gpu.utilizationRatio, yellow: 0.50, orange: 0.75, red: 0.90)
+            gpuPercentLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.gpuUsage.tier(for: gpu.utilizationRatio), fallback: .labelColor)
             if let gTemp = gpu.temperatureCelsius {
                 gpuTempLabel?.stringValue = MetricsFormatter.formatCompactTemp(gTemp, unit: tempUnit)
-                gpuTempLabel?.textColor = statusTextColor(value: gTemp, yellow: 65.0, orange: 75.0, red: 90.0, fallback: .secondaryLabelColor)
+                gpuTempLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.gpuTemperature.tier(for: gTemp), fallback: .secondaryLabelColor)
                 gpuTempLabel?.isHidden = false
             } else {
                 gpuTempLabel?.isHidden = true
@@ -582,18 +608,15 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             } else {
                 gpuMemLabel?.stringValue = L10n.tr("gpu.unavailable")
             }
-            gpuSparkline?.sampleStepSeconds = effectiveStep
             gpuSparkline?.update(primary: history.gpu.orderedValues)
         }
 
         // 2. Memory
         let mem = snapshot.memory
-        let pressureColor: NSColor
-        switch mem.pressureLevel {
-        case 4: pressureColor = .systemRed
-        case 2: pressureColor = .systemOrange
-        default: pressureColor = .systemGreen
-        }
+        let pressureColor = MonitorStatusRenderer.accentColor(
+            for: mem.pressureAlertTier,
+            fallback: mem.pressureLevel == 1 ? .systemGreen : .secondaryLabelColor
+        )
         memPressureBadge?.configure(text: mem.pressureLabel, tint: pressureColor)
         memSummaryLabel?.stringValue = String(
             format: "%@ / %@ (%d%%)",
@@ -601,15 +624,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             MetricsFormatter.formatCompactGB(mem.totalBytes),
             mem.usedPercentageInt
         )
-        if mem.usedRatio >= 0.88 || mem.pressureLevel >= 4 {
-            memSummaryLabel?.textColor = .systemRed
-        } else if mem.usedRatio >= 0.78 || mem.pressureLevel >= 2 {
-            memSummaryLabel?.textColor = .systemOrange
-        } else if mem.usedRatio >= 0.65 {
-            memSummaryLabel?.textColor = MonitorStatusRenderer.amberWarningColor
-        } else {
-            memSummaryLabel?.textColor = .labelColor
-        }
+        memSummaryLabel?.textColor = MonitorStatusRenderer.accentColor(for: mem.pressureAlertTier, fallback: .labelColor)
         let total = max(1.0, Double(mem.totalBytes))
         memBarView?.update(
             appRatio: Double(mem.appBytes) / total,
@@ -624,8 +639,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         )
         let swapText = MetricsFormatter.formatCompactSwap(mem.swapUsedBytes, totalBytes: mem.swapTotalBytes)
         memSwapLabel?.stringValue = L10n.fmt("mem.swap", swapText)
-        memSwapLabel?.textColor = mem.swapUsedBytes >= 2_147_483_648 ? .systemOrange : .secondaryLabelColor
-        memSparkline?.sampleStepSeconds = effectiveStep
         memSparkline?.update(primary: history.memory.orderedValues)
 
         // 3. Network & Disk
@@ -643,7 +656,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
                 netIPButton?.title = ip
                 netIPButton?.isEnabled = true
                 netIPButton?.isHidden = false
-                netIPButton?.toolTip = L10n.tr("net.ip_tooltip")
             } else {
                 netIPButton?.isHidden = true
             }
@@ -651,13 +663,12 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         netDownLabel?.stringValue = "↓ \(MetricsFormatter.formatDetailedSpeed(net.downloadBytesPerSec, unit: speedUnit))"
         netUpLabel?.stringValue = "↑ \(MetricsFormatter.formatDetailedSpeed(net.uploadBytesPerSec, unit: speedUnit))"
         netTotalLabel?.stringValue = "↓\(MetricsFormatter.formatTotalBytes(net.sessionDownloadBytes)) ↑\(MetricsFormatter.formatTotalBytes(net.sessionUploadBytes))"
-        netSparkline?.sampleStepSeconds = effectiveStep
         netSparkline?.update(primary: history.netDown.orderedValues, secondary: history.netUp.orderedValues)
 
         let disk = snapshot.disk
         if let dTemp = disk.temperatureCelsius {
             diskTempLabel?.stringValue = MetricsFormatter.formatCompactTemp(dTemp, unit: tempUnit)
-            diskTempLabel?.textColor = statusTextColor(value: dTemp, yellow: 45.0, orange: 55.0, red: 70.0, fallback: .secondaryLabelColor)
+            diskTempLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.ssdTemperature.tier(for: dTemp), fallback: .secondaryLabelColor)
             diskTempLabel?.isHidden = false
         } else {
             diskTempLabel?.isHidden = true
@@ -744,14 +755,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             batteryDetailLabel?.stringValue = parts.joined(separator: " · ")
         }
 
-        // 5. Footer
-        let collapseOn = isCollapseEnabledProvider?() ?? s.collapseEnabled
-        footerCollapseButton?.isHidden = !collapseOn
-        footerCollapseButton?.title = isCollapsed ? L10n.tr("footer.expand_icons") : L10n.tr("footer.collapse_icons")
-
-        if let age = ranking.ageSeconds(at: ProcessInfo.processInfo.systemUptime) {
-            topAgeLabel?.stringValue = age < 2 ? L10n.tr("proc.just_now") : L10n.fmt("proc.seconds_ago", age)
-        }
+        updateRankingStatus()
     }
 
     func syncSettingsUI() {
@@ -835,25 +839,38 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         }
     }
 
+    private func updateRankingStatus() {
+        guard let label = topAgeLabel else { return }
+        let text: String
+        var tooltip: String?
+        if ranking.isLoading {
+            text = L10n.tr("proc.sampling")
+        } else if ranking.latest.incomplete {
+            let empty = ranking.latest.topCPU.isEmpty && ranking.latest.topMemory.isEmpty
+            text = L10n.tr(empty ? "proc.none_data" : "proc.partial")
+            tooltip = L10n.tr("proc.incomplete")
+        } else if let age = ranking.ageSeconds(at: ProcessInfo.processInfo.systemUptime) {
+            text = age < 2 ? L10n.tr("proc.just_now") : L10n.fmt("proc.seconds_ago", age)
+        } else {
+            text = ""
+        }
+        if label.stringValue != text { label.stringValue = text }
+        if label.toolTip != tooltip { label.toolTip = tooltip }
+    }
+
     private func rebuildTopProcessesUI() {
         guard topCPURows.count == 3, topMemRows.count == 3 else { return }
+        updateRankingStatus()
         if ranking.isLoading {
             topStatusLabel?.stringValue = L10n.tr("proc.loading")
             topStatusLabel?.isHidden = false
             topColumnsStack?.isHidden = true
-            topAgeLabel?.stringValue = L10n.tr("proc.sampling")
             return
         }
 
         topStatusLabel?.isHidden = true
         topColumnsStack?.isHidden = false
         let latest = ranking.latest
-        if let age = ranking.ageSeconds(at: ProcessInfo.processInfo.systemUptime) {
-            topAgeLabel?.stringValue = age < 2 ? L10n.tr("proc.just_now") : L10n.fmt("proc.seconds_ago", age)
-        } else {
-            topAgeLabel?.stringValue = ""
-        }
-
         for i in 0 ..< 3 {
             if i < latest.topCPU.count {
                 let entry = latest.topCPU[i]
@@ -877,8 +894,17 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
 
     // MARK: - View Construction
 
-    private func ensureViewLoaded() {
-        guard rootView == nil else { return }
+    @discardableResult
+    private func ensureViewLoaded() -> NSPopover {
+        if let popover, rootView != nil { return popover }
+        // 语言切换时保留已打开的窗口，空闲卸载后才重新创建。
+        let popover = self.popover ?? NSPopover()
+        if self.popover == nil {
+            popover.behavior = .transient
+            popover.animates = true
+            popover.delegate = self
+            self.popover = popover
+        }
 
         let visual = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth, height: Self.popoverHeight))
         visual.material = .popover
@@ -888,13 +914,11 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
 
         let header = buildHeaderView()
         let headerDivider = HairlineView()
-        let overview = buildOverviewView()
         let footerDivider = HairlineView()
         let footer = buildFooterView()
 
         visual.addSubview(header)
         visual.addSubview(headerDivider)
-        visual.addSubview(overview)
         visual.addSubview(footerDivider)
         visual.addSubview(footer)
 
@@ -911,11 +935,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             headerDivider.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
             headerDivider.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
 
-            overview.topAnchor.constraint(equalTo: headerDivider.bottomAnchor),
-            overview.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
-            overview.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
-            overview.bottomAnchor.constraint(equalTo: footerDivider.topAnchor),
-
             footerDivider.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
             footerDivider.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
             footerDivider.bottomAnchor.constraint(equalTo: footer.topAnchor),
@@ -929,12 +948,26 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         rootView = visual
         headerDividerView = headerDivider
         footerDividerView = footerDivider
-        overviewContainer = overview
-        settingsContainer = nil
+        if currentTab == 0 { ensureOverviewLoaded() }
 
         let vc = NSViewController()
         vc.view = visual
         popover.contentViewController = vc
+        return popover
+    }
+
+    private func ensureOverviewLoaded() {
+        guard overviewContainer == nil, let visual = rootView,
+              let header = headerDividerView, let footer = footerDividerView else { return }
+        let overview = buildOverviewView()
+        visual.addSubview(overview)
+        NSLayoutConstraint.activate([
+            overview.topAnchor.constraint(equalTo: header.bottomAnchor),
+            overview.leadingAnchor.constraint(equalTo: visual.leadingAnchor),
+            overview.trailingAnchor.constraint(equalTo: visual.trailingAnchor),
+            overview.bottomAnchor.constraint(equalTo: footer.topAnchor)
+        ])
+        overviewContainer = overview
     }
 
     private func ensureSettingsLoaded() {
@@ -1152,6 +1185,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         ipBtn.font = .monospacedDigitSystemFont(ofSize: 9.5, weight: .medium)
         ipBtn.contentTintColor = .controlAccentColor
         ipBtn.translatesAutoresizingMaskIntoConstraints = false
+        ipBtn.toolTip = L10n.tr("net.ip_tooltip")
         ipBtn.isHidden = true
         netIPButton = ipBtn
 
@@ -1589,18 +1623,27 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         tabSegment?.selectedSegment = index
         if index == 1 {
             ensureSettingsLoaded()
+        } else {
+            ensureOverviewLoaded()
         }
         overviewContainer?.isHidden = (index != 0)
         settingsContainer?.isHidden = (index != 1)
-        if index == 0 {
-            triggerRankingIfNeeded()
-        } else {
+        if index == 1 {
+            cancelPendingRanking()
             syncSettingsUI()
         }
     }
 
     @objc private func tabChanged(_ sender: NSSegmentedControl) {
+        guard sender.selectedSegment != currentTab else { return }
         switchTab(sender.selectedSegment)
+        if currentTab == 0 {
+            if let snapshot = snapshotProvider?(), let history = historyProvider?() {
+                update(snapshot: snapshot, history: history, isCollapsed: isCollapsedProvider?() ?? false)
+            }
+            triggerRankingIfNeeded(deferred: true)
+        }
+        onTabChanged?()
     }
 
     @objc private func copyIPAddress() {
@@ -1946,21 +1989,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         return img
     }
 
-    private func statusTextColor(
-        value: Double,
-        yellow: Double,
-        orange: Double,
-        red: Double,
-        fallback: NSColor = .labelColor
-    ) -> NSColor {
-        if value >= red { return .systemRed }
-        if value >= orange { return .systemOrange }
-        if value >= yellow { return MonitorStatusRenderer.amberWarningColor }
-        return fallback
-    }
-
     #if DEBUG
     var isViewLoadedForTesting: Bool { rootView != nil }
+    var isOverviewLoadedForTesting: Bool { overviewContainer != nil }
+    var isPopoverLoadedForTesting: Bool { popover != nil }
     var isSettingsLoadedForTesting: Bool { settingsContainer != nil }
 
     func makeSnapshotView(
@@ -1971,6 +2003,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         appearance: NSAppearance
     ) -> NSView {
         unloadViews()
+        currentTab = tab
         ensureViewLoaded()
         switchTab(tab)
         syncSettingsUI()

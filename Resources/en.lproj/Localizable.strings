@@ -137,7 +137,8 @@
 "proc.activate_tooltip" = "Click to focus \"%@\"";
 "proc.none_cpu" = "No heavy CPU processes";
 "proc.none_data" = "No data";
-"proc.incomplete" = "Some items could not be verified; reopen to retry";
+"proc.partial" = "Partial results";
+"proc.incomplete" = "Some data could not be verified. Refresh to retry.";
 
 /* Hover Scrub */
 "spark.ago_now" = "Now";

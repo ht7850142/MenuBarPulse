@@ -74,6 +74,67 @@ typealias Sampler = SystemMetricsSampler
     #expect(start(20))
 }
 
+@Test func overlappingPauseReasonsResetHistoryOnlyAfterSleep() {
+    let orders: [[SamplingPauseState.Reason]] = [
+        [.system, .screen, .lock], [.screen, .system, .lock], [.lock, .screen, .system]
+    ]
+    for order in orders {
+        var state = SamplingPauseState()
+        func change(_ paused: Bool, _ reason: SamplingPauseState.Reason) -> SamplingPauseState.Change {
+            state.set(paused, reason: reason)
+        }
+        #expect(change(true, .screen) == .pause)
+        #expect(change(true, .lock) == .none)
+        #expect(change(true, .system) == .none)
+        #expect(change(false, order[0]) == .none)
+        #expect(change(false, order[1]) == .none)
+        #expect(state.isPaused)
+        #expect(change(false, order[2]) == .resume(clearHistory: true))
+        #expect(!state.isPaused)
+        #expect(change(false, .system) == .none)
+        #expect(change(true, .session) == .pause)
+        #expect(change(false, .session) == .resume(clearHistory: false))
+    }
+}
+
+@Test func batteryServiceBackoffAndPowerReadCadence() {
+    var polling = BatteryPolling()
+    func read(_ time: Double, power: Bool = true, offline: Bool = false, force: Bool = false) -> Bool {
+        polling.begin(at: time, force: force, includeSystemPower: power, unavailable: offline)
+    }
+    #expect(read(0))
+    #expect(!read(1, offline: true))
+    #expect(!read(29.9, offline: true, force: true))
+    #expect(read(30, offline: true))
+    #expect(!read(31))
+    #expect(read(32, power: false))
+    #expect(read(32.1))
+    #expect(!read(33))
+    #expect(read(34.1))
+    #expect(read(34.2, force: true))
+    polling = BatteryPolling()
+    #expect(read(35, offline: true))
+}
+
+@Test @MainActor func cancelledRankingCanReopenOrRefreshImmediately() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let controller = DashboardPopoverController(preferences: PreferencesStore(defaults: defaults, hasBattery: false))
+    var requests = 0
+    controller.onRequestTopProcesses = { requests += 1 }
+    controller.triggerRankingIfNeeded(deferred: true)
+    #expect(requests == 0)
+    controller.popoverWillClose(Notification(name: NSPopover.willCloseNotification))
+    controller.triggerRankingIfNeeded()
+    #expect(requests == 1)
+    controller.setTopProcesses(.empty)
+    controller.triggerRankingIfNeeded(deferred: true)
+    #expect(requests == 1)
+    controller.refreshTopProcessesNow()
+    #expect(requests == 2)
+}
+
 @Test func simultaneousTrafficAndDeviceChanges() {
     var d = DeviceCounters()
     d.record(1, input: 100_000_000, output: 0)
@@ -372,8 +433,8 @@ typealias Sampler = SystemMetricsSampler
     #expect(MonitorStatusRenderer.makeModuleModel(.cpuTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
     #expect(MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: yellowSnap, settings: settings).alertTier == 1)
     #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
-    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: yellowSnap, settings: settings).alertTier == 1)
-    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: yellowSnap, settings: settings).alertTier == 0)
+    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: yellowSnap, settings: settings).alertTier == 0)
     #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: yellowSnap, settings: settings).alertTier == 1)
     #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: yellowSnap, settings: settings).alertTier == 1)
 
@@ -388,9 +449,10 @@ typealias Sampler = SystemMetricsSampler
     let warnModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: orangeSnap, settings: settings)
     #expect(warnModel.alertTier == 2)
     #expect(warnModel.content == .gpu(usageText: "78%"))
-    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.cpuTemp, snapshot: orangeSnap, settings: settings).alertTier == 3)
+    #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: orangeSnap, settings: settings).alertTier == 1)
     #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
-    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
+    #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: orangeSnap, settings: settings).alertTier == 0)
     #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: orangeSnap, settings: settings).alertTier == 2)
     #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)
 
@@ -410,6 +472,46 @@ typealias Sampler = SystemMetricsSampler
     #expect(MonitorStatusRenderer.makeModuleModel(.ssdTemp, snapshot: critSnap, settings: settings).alertTier == 3)
     #expect(MonitorStatusRenderer.makeModuleModel(.battery, snapshot: critSnap, settings: settings).alertTier == 4)
     #expect(MonitorStatusRenderer.makeModuleModel(.batteryTemp, snapshot: critSnap, settings: settings).alertTier == 3)
+}
+
+@Test func loadAndTemperatureBoundaries() {
+    let cpu = AlertThresholds.cpuUsage
+    #expect(cpu.tier(for: 0.5999) == 0)
+    #expect(cpu.tier(for: 0.60) == 1)
+    #expect(cpu.tier(for: 0.75) == 2)
+    #expect(cpu.tier(for: 0.90) == 3)
+    let die = AlertThresholds.cpuTemperature
+    #expect(die.tier(for: 64.99) == 0)
+    #expect(die.tier(for: 65) == 1)
+    #expect(die.tier(for: 79.99) == 1)
+    #expect(die.tier(for: 80) == 3)
+    let ssd = AlertThresholds.ssdTemperature
+    #expect(ssd.tier(for: nil) == 0)
+    #expect(ssd.tier(for: 59.99) == 0)
+    #expect(ssd.tier(for: 60) == 1)
+    #expect(ssd.tier(for: 69.99) == 1)
+    #expect(ssd.tier(for: 70) == 3)
+}
+
+@Test @MainActor func memoryAlertsFollowSystemPressureAtAnyUsage() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: false).settings
+    for (level, expectedTier) in [(0, 0), (1, 0), (2, 1), (4, 3), (99, 0)] {
+        for used: UInt64 in [20, 70, 95] {
+            let memory = MemorySnapshot(totalBytes: 100, appBytes: used, wiredBytes: 0, compressedBytes: 0,
+                                        cachedBytes: 0, usedBytes: used, pressureLevel: level)
+            let snapshot = MetricsSnapshot(cpu: .empty, memory: memory, network: .empty, disk: .empty, battery: .empty)
+            settings.appearanceStyle = .pressureColor
+            let model = MonitorStatusRenderer.makeModuleModel(.memory, snapshot: snapshot, settings: settings)
+            #expect(model.alertTier == expectedTier)
+            #expect(memory.usedPercentageInt == Int(used))
+            if level == 0 || level == 99 { #expect(memory.pressureLabel == "—") }
+            settings.appearanceStyle = .monochrome
+            #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: snapshot, settings: settings).alertTier == 0)
+        }
+    }
 }
 
 @Test @MainActor func preferencesPersistExtraTempModulesAndRestore() throws {
@@ -524,8 +626,10 @@ typealias Sampler = SystemMetricsSampler
         battery: BatterySnapshot(isPresent: true, watts: -6.0, systemWatts: nil, isCharging: false, externalConnected: false, fullyCharged: false, capacityPercent: 25, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0, temperatureCelsius: 30.0),
         gpu: .empty
     )
-    let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snap, settings: settings)
-    let image = MonitorStatusRenderer.renderSlot(modules: modules, model: model, settings: settings, appearance: nil, scale: 2.0)
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: modules)
+    let image = try #require(renderer.updatedImage(
+        snapshot: snap, settings: settings, scale: 2, mixedScales: false
+    ))
     #expect(!image.isTemplate)
 
     func renderBytes(_ appearanceName: NSAppearance.Name) throws -> (Data, Int) {
@@ -569,8 +673,123 @@ typealias Sampler = SystemMetricsSampler
     #expect(lightAlpha > 0)
     #expect(darkAlpha > 0)
     #expect(lightData != darkData)
+    let (lightAgain, _) = try renderBytes(.aqua)
+    #expect(lightAgain == lightData)
 }
 
+@MainActor
+private func renderedPixels(_ image: NSImage, scale: CGFloat) throws -> Data {
+    let width = Int(image.size.width * scale)
+    let height = Int(image.size.height * scale)
+    let rep = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bytesPerRow: width * 4, bitsPerPixel: 32
+    ))
+    rep.size = image.size
+    let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = context
+    let rect = NSRect(origin: .zero, size: image.size)
+    context.cgContext.clear(rect)
+    image.draw(in: rect)
+    context.flushGraphics()
+    return Data(bytes: try #require(rep.bitmapData), count: rep.bytesPerRow * height)
+}
+
+@Test @MainActor func incrementalTemplatesMatchFullRedrawAndKeepPriorFrames() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    settings.appearanceStyle = .monochrome
+    let modules = MonitorModule.visualOrder
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: modules)
+    for scale: CGFloat in [1, 2, 3] {
+        var first: (NSImage, Data)?
+        for percent in [100, 9, 83, 0, 100] {
+            let load = Double(percent) / 100
+            let snap = MetricsSnapshot(
+                cpu: CPUSnapshot(
+                    totalRatio: load, userRatio: load, systemRatio: 0,
+                    temperatureCelsius: Double(percent), peakTemperatureCelsius: nil, sensorCount: 1
+                ),
+                memory: .empty,
+                network: NetworkSnapshot(
+                    uploadBytesPerSec: Double(percent) * 100_000, downloadBytesPerSec: 905,
+                    sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: []
+                ),
+                disk: .empty,
+                battery: BatterySnapshot(
+                    isPresent: true, watts: -8.3, systemWatts: nil, isCharging: percent == 9,
+                    externalConnected: percent == 9, fullyCharged: false, capacityPercent: percent,
+                    timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 0
+                ),
+                gpu: GPUSnapshot(
+                    isAvailable: true, utilizationRatio: 1 - load, rendererRatio: 0, tilerRatio: 0,
+                    inUseMemoryBytes: nil, modelName: nil, temperatureCelsius: 100 - Double(percent)
+                )
+            )
+            let frame = try #require(renderer.updatedImage(
+                snapshot: snap, settings: settings, scale: scale, mixedScales: false
+            ))
+            #expect(frame.isTemplate)
+            #expect(renderer.updatedImage(snapshot: snap, settings: settings, scale: scale, mixedScales: false) == nil)
+            let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snap, settings: settings)
+            let full = MonitorStatusRenderer.renderSlot(modules: modules, model: model, settings: settings, scale: scale)
+            let actual = try renderedPixels(frame, scale: scale)
+            let expected = try renderedPixels(full, scale: scale)
+            #expect(actual == expected)
+            #expect(actual.contains(where: { $0 != 0 }))
+            if first == nil {
+                first = (frame, actual)
+            } else if percent != 100 {
+                #expect(actual != first?.1)
+            }
+        }
+        let (original, saved) = try #require(first)
+        let redrawn = try renderedPixels(original, scale: scale)
+        #expect(redrawn == saved)
+    }
+}
+
+@Test @MainActor func statusRendererHandlesPressureChangesAndMixedScales() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
+    settings.appearanceStyle = .pressureColor
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: [.cpu, .memory])
+    func frame(pressure: Int, mixed: Bool = false, force: Bool = false) -> NSImage? {
+        let memory = MemorySnapshot(totalBytes: 100, appBytes: 40, wiredBytes: 10, compressedBytes: 5,
+                                    cachedBytes: 5, usedBytes: 55, pressureLevel: pressure)
+        let snap = MetricsSnapshot(cpu: .empty, memory: memory, network: .empty, disk: .empty, battery: .empty)
+        return renderer.updatedImage(snapshot: snap, settings: settings, scale: 2, mixedScales: mixed, force: force)
+    }
+    let normal = try #require(frame(pressure: 1))
+    #expect(normal.isTemplate)
+    #expect(frame(pressure: 1) == nil)
+    let yellow = try #require(frame(pressure: 2))
+    #expect(!yellow.isTemplate)
+    let warning = try renderedPixels(yellow, scale: 2)
+    let red = try #require(frame(pressure: 4))
+    #expect(!red.isTemplate)
+    let critical = try renderedPixels(red, scale: 2)
+    #expect(warning != critical)
+    let restored = try #require(frame(pressure: 1))
+    #expect(restored.isTemplate)
+    let oldWarning = try renderedPixels(yellow, scale: 2)
+    #expect(oldWarning == warning)
+    let vector = try #require(frame(pressure: 1, mixed: true))
+    let expected = try renderedPixels(vector, scale: 2)
+    let actual = try renderedPixels(restored, scale: 2)
+    #expect(actual == expected)
+    #expect(frame(pressure: 1) != nil)
+    #expect(frame(pressure: 1, force: true) != nil)
+}
+
+#if DEBUG
 @Test @MainActor func popoverLazySettingsAndIdleUnload() throws {
     let suite = "local.MenuBarPulse.tests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
@@ -578,15 +797,23 @@ typealias Sampler = SystemMetricsSampler
     let controller = DashboardPopoverController(preferences: PreferencesStore(defaults: defaults, hasBattery: true))
     let aqua = try #require(NSAppearance(named: .aqua))
 
+    #expect(!controller.isShown)
+    #expect(!controller.isPopoverLoadedForTesting)
     _ = controller.makeSnapshotView(tab: 0, snapshot: .empty, history: MetricsHistory(), top: .empty, appearance: aqua)
     #expect(controller.isViewLoadedForTesting)
+    #expect(controller.isOverviewLoadedForTesting)
     #expect(!controller.isSettingsLoadedForTesting)
 
     _ = controller.makeSnapshotView(tab: 1, snapshot: .empty, history: MetricsHistory(), top: .empty, appearance: aqua)
     #expect(controller.isViewLoadedForTesting)
+    #expect(!controller.isOverviewLoadedForTesting)
+    #expect(controller.isSettingsLoadedForTesting)
+    controller.reloadLocalization()
+    #expect(!controller.isOverviewLoadedForTesting)
     #expect(controller.isSettingsLoadedForTesting)
 
     controller.unloadViewsIfClosed()
+    #expect(!controller.isPopoverLoadedForTesting)
     #expect(!controller.isViewLoadedForTesting)
     #expect(!controller.isSettingsLoadedForTesting)
 
@@ -594,7 +821,14 @@ typealias Sampler = SystemMetricsSampler
     controller.update(snapshot: .empty, history: MetricsHistory(), isCollapsed: false)
     controller.syncSettingsUI()
     controller.setTopProcesses(.empty)
+    #expect(!controller.isPopoverLoadedForTesting)
+
+    _ = controller.makeSnapshotView(tab: 0, snapshot: .empty, history: MetricsHistory(), top: .empty, appearance: aqua)
+    #expect(controller.isOverviewLoadedForTesting)
+    #expect(controller.isPopoverLoadedForTesting)
+    controller.unloadViewsIfClosed()
 }
+#endif
 
 @Test @MainActor func coloredAlertKeepsCaptionsCrispAndBatteryDigitsVisible() throws {
     let suite = "local.MenuBarPulse.tests." + UUID().uuidString
@@ -616,7 +850,7 @@ typealias Sampler = SystemMetricsSampler
         cpu: CPUSnapshot(totalRatio: 0.14, userRatio: 0.10, systemRatio: 0.04, temperatureCelsius: 50.0, peakTemperatureCelsius: 52.0, sensorCount: 6),
         memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1),
         network: NetworkSnapshot(uploadBytesPerSec: 464 * 1024, downloadBytesPerSec: 10 * 1024, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
-        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 46.0),
+        disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 60.0),
         battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 26.0),
         gpu: GPUSnapshot(isAvailable: true, utilizationRatio: 0.36, rendererRatio: 0.36, tilerRatio: 0.18, inUseMemoryBytes: nil, modelName: "Apple M5")
     )

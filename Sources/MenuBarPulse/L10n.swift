@@ -49,7 +49,7 @@ enum L10n {
         if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !ver.isEmpty {
             return ver
         }
-        return "1.3.2"
+        return "1.3.4"
     }
 
     static func resolveSystemCode(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -118,7 +118,7 @@ enum L10n {
     static func tr(_ key: String) -> String {
         let result = state.withLock { st -> String? in
             if st.loaded {
-                return st.activeTable[key] ?? st.fallbackTable[key]
+                return st.activeTable[key] ?? st.fallbackTable[key] ?? key
             }
             return nil
         }

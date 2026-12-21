@@ -1,6 +1,6 @@
 import Foundation
 
-/// 固定容量环形缓冲区（用于存储最近 60 秒的指标历史曲线，总占用 < 4 KB）
+/// 固定容量环形缓冲区，按采样顺序读取。
 struct RingBuffer<Element: Sendable>: Sendable {
     let capacity: Int
     private var storage: [Element] = []
@@ -32,7 +32,11 @@ struct RingBuffer<Element: Sendable>: Sendable {
         guard storage.count == capacity, head > 0 else {
             return storage
         }
-        return Array(storage[head...]) + Array(storage[..<head])
+        var ordered: [Element] = []
+        ordered.reserveCapacity(storage.count)
+        ordered.append(contentsOf: storage[head...])
+        ordered.append(contentsOf: storage[..<head])
+        return ordered
     }
 
     mutating func append(_ value: Element) {
@@ -50,13 +54,23 @@ struct RingBuffer<Element: Sendable>: Sendable {
     }
 }
 
-/// 最近 60 秒的系统指标曲线缓存
+struct MetricPoint: Sendable {
+    let value: Double
+    let uptime: TimeInterval
+
+    func secondsAgo(at now: TimeInterval) -> Int {
+        Int(max(0, now - uptime).rounded())
+    }
+}
+
+/// 每条曲线各保留 60 个有效样本。刷新间隔、屏幕状态和可见模块都可能中途改变。
 struct MetricsHistory: Sendable {
-    var cpu = RingBuffer<Double>(capacity: 60)
-    var gpu = RingBuffer<Double>(capacity: 60)
-    var memory = RingBuffer<Double>(capacity: 60)
-    var netDown = RingBuffer<Double>(capacity: 60)
-    var netUp = RingBuffer<Double>(capacity: 60)
+    static let capacity = 60
+    private(set) var cpu = RingBuffer<MetricPoint>(capacity: capacity)
+    private(set) var gpu = RingBuffer<MetricPoint>(capacity: capacity)
+    private(set) var memory = RingBuffer<MetricPoint>(capacity: capacity)
+    private(set) var netDown = RingBuffer<MetricPoint>(capacity: capacity)
+    private(set) var netUp = RingBuffer<MetricPoint>(capacity: capacity)
 
     private var lastRecordedUptime: TimeInterval?
 
@@ -65,17 +79,17 @@ struct MetricsHistory: Sendable {
             return
         }
         if mask.includeCPU {
-            cpu.append(min(max(snapshot.cpu.totalRatio, 0), 1))
+            cpu.append(MetricPoint(value: min(max(snapshot.cpu.totalRatio, 0), 1), uptime: uptime))
         }
         if mask.includeGPU && snapshot.gpu.isAvailable {
-            gpu.append(min(max(snapshot.gpu.utilizationRatio, 0), 1))
+            gpu.append(MetricPoint(value: snapshot.gpu.utilizationRatio, uptime: uptime))
         }
         if mask.includeMemory {
-            memory.append(min(max(snapshot.memory.usedRatio, 0), 1))
+            memory.append(MetricPoint(value: min(max(snapshot.memory.usedRatio, 0), 1), uptime: uptime))
         }
         if mask.includeNetwork {
-            netDown.append(max(0, snapshot.network.downloadBytesPerSec))
-            netUp.append(max(0, snapshot.network.uploadBytesPerSec))
+            netDown.append(MetricPoint(value: max(0, snapshot.network.downloadBytesPerSec), uptime: uptime))
+            netUp.append(MetricPoint(value: max(0, snapshot.network.uploadBytesPerSec), uptime: uptime))
         }
         lastRecordedUptime = uptime
     }

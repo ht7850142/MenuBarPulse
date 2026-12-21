@@ -25,7 +25,7 @@
 
 Most macOS menu bar tools force a trade-off: heavy monitoring suites consume significant memory and horizontal space on notched MacBooks, while icon managers often require Accessibility / Screen Recording permissions and break across macOS updates.
 
-**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`196pt` default with split CPU & Temp tiles)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, no third-party dependencies, and **0 memory leaks**.
+**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`196pt` default with split CPU & Temp tiles)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, and no third-party dependencies.
 
 ---
 
@@ -43,7 +43,7 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
   <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse Menu Bar Showcase" />
 </p>
 
-> *Shown above: normal monochrome (`196pt`), amber warning (`62% / 68°C / 70% / 25%`), orange high load (`82% / 84°C / 80% / 15%`), red critical (`95% / 94°C / 92% / 8%`), active charging (`+38W`), full sensor strip (`GPU`, `GPU T`, `SSD`, `BAT T`), and English `Hold` status.*
+> *This earlier release illustrates the layout. The table below lists the current alert thresholds.*
 
 ---
 
@@ -76,13 +76,17 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 
 | Metric | Normal (Mono) | Amber (Yellow) | Orange | Red |
 | :--- | :--- | :--- | :--- | :--- |
-| **CPU / GPU Usage** | `< 50%` | `50% – 74%` | `75% – 89%` | `≥ 90%` |
-| **Memory Usage** | `< 65%` | `65% – 77%` | `78% – 87%` / Warn | `≥ 88%` / High |
+| **CPU Usage** | `< 60%` | `60% – 74%` | `75% – 89%` | `≥ 90%` |
+| **GPU Usage** | `< 50%` | `50% – 74%` | `75% – 89%` | `≥ 90%` |
+| **macOS Memory Pressure** | Normal | Warning | — | Critical |
 | **Battery (Discharging)** | `> 30%` | `21% – 30%` | `11% – 20%` | `≤ 10%` |
-| **CPU / GPU Temp** | `< 65°C` | `65 – 74°C` | `75 – 89°C` | `≥ 90°C` |
-| **SSD Temp** | `< 45°C` | `45 – 54°C` | `55 – 69°C` | `≥ 70°C` |
+| **CPU Temp** | `< 65°C` | `65 – < 80°C` | — | `≥ 80°C` |
+| **GPU Temp** | `< 65°C` | `65 – 74°C` | `75 – 89°C` | `≥ 90°C` |
+| **SSD Temp** | `< 60°C` | `60 – < 70°C` | — | `≥ 70°C` |
 | **Battery Temp** | `< 35°C` | `35 – 37°C` | `38 – 44°C` | `≥ 45°C` |
 
+> Memory alerts use macOS pressure. The percentage and capacity remain visible, and the badge shows “—” when pressure is unavailable. Temperature checks use unrounded Celsius readings. The 60°C and 70°C SSD alerts are app defaults for HID or SMC readings. Controller thresholds vary by drive.
+>
 > *Active charging highlights the battery icon and watts in green; `Monochrome` mode is always available in Settings.*
 - **3 Layout Modes** — **Single Bar** (minimal spacing), **Dual Block** (Core + Battery), or **Split Modules** (each `⌘`-draggable).
 
@@ -94,17 +98,20 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 
 ### 3. Frosted-Glass Dashboard (`NSPopover`)
 - **Overview Tab**:
-  - **60-sample CoreGraphics sparklines** for CPU, GPU, Memory, and dual-series Network with **interactive hover scrubbing** (hairline cursor + value & relative time pill).
+  - **60-sample CoreGraphics sparklines** for CPU, GPU, memory, and network traffic. Hover to see each value and its age based on the actual sample time, including after a refresh interval change or a screen lock.
   - **Per-core CPU bars** with hover tooltip (`Core N: X%`) and chip topology subtitle (e.g., `Apple M5 · 10 cores (4P+6E)`).
   - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (`Normal` / `Warn` / `High`).
   - **Primary NIC & Click-to-Copy LAN IPv4**, plus Disk I/O rates and session totals.
   - **Battery Health %**, live whole-machine power (`PSTR`), adapter wattage, cycle count, and time remaining.
-  - **Top 3 Processes** (lazy-loaded with 15s cache, in-place resample button, click to focus app). Multi-process apps (e.g., WeChat, Electron browsers) are **deduplicated via `/usr/bin/footprint`** so shared memory is never double-counted.
+  - **Top 3 Processes** loads on demand and caches complete results for 15 seconds. It uses **`/usr/bin/footprint`** to verify memory use across processes. Timeouts and failed checks show “Partial results” or “No data.” Click Refresh to retry or select a row to focus the app.
 - **Settings Tab**:
   - Modern macOS native **`NSSwitch`** toggles that update live **without closing the popover**.
   - Instant in-app **Language** selector, layout/style pickers, unit toggles, refresh interval, collapse options, and Launch at Login (`SMAppService`).
 
 ### 4. Built-in Efficiency & Multi-Language
+- **Incremental menu bar drawing** — Only changed values and active alerts are redrawn. Icons reuse fixed captions, network arrows, and dividers until the appearance changes. AppKit draws at the local resolution on displays with different backing scales. Sampling intervals stay the same.
+- **Coalesced refreshes** — While the main thread is busy, the app queues at most one refresh and keeps the last 60 readings. Charts catch up with valid samples and the menu bar displays the latest reading.
+- **On-demand panels** — Opening the popover loads only the selected tab. Reopening within 30 seconds reuses the panel. After that, the window and views are released while the selected tab and metric history are retained.
 - **On-Demand Polling** — Disabled modules are never polled; GPU, Swap, Memory Pressure, `PSTR` system watts, and LAN IP are only queried when visible or when the dashboard/menu is open.
 - **Smart Sleep & Low Power** — Stops sampling automatically on system sleep, display sleep, screen lock, and user switch; automatically doubles refresh interval when macOS Low Power Mode is enabled.
 - **4 Languages + Optical CJK Sizing** — Ships with **English**, **简体中文**, **繁體中文**, and **日本語**, with refined optical font scaling tailored specifically for CJK characters.
@@ -176,7 +183,7 @@ To build a versioned release archive with SHA-256 checksum:
 | **Network Speed & Primary NIC** | `sysctl(NET_RT_IFLIST2)`, `SCDynamicStore`, `getifaddrs` | `1 / 2 / 3s`; IP on UI open |
 | **Disk I/O** | `IOBlockStorageDriver` `Statistics` | Only when Disk module or UI is open |
 | **Battery, Health & Power** | `AppleSmartBattery` + `AppleSMC` (`B0AV`, `B0AC`, `PSTR`) | `≥ 2s`; Health/Cycles `≥ 30s`; `PSTR` on UI open |
-| **Deduplicated Top 3 Memory** | `proc_pid_rusage` + `/usr/bin/footprint` (concurrent prewarm) | Lazy on open (15s TTL) |
+| **Deduplicated Top 3 Memory** | `proc_pid_rusage` + `/usr/bin/footprint` (up to 3 groups in parallel) | After 350 ms on Overview (15 s cache), immediate on manual refresh |
 | **Global Hotkey (`⌃⌥H`)** | Carbon `RegisterEventHotKey` | Zero polling |
 | **Launch at Login** | `SMAppService.mainApp` | Event-driven |
 
@@ -206,8 +213,9 @@ To add or improve a translation:
 # Validate Info.plist and all localization files
 plutil -lint Resources/Info.plist Resources/*.lproj/Localizable.strings
 
-# Run all 24 Swift Testing unit tests
+# Run Debug and Release tests
 xcrun swift test
+xcrun swift test -c release
 
 # Test atomic installer rollback logic
 xcrun swift "$PWD/scripts/install_app.swift" --self-test

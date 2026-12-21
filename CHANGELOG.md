@@ -1,5 +1,23 @@
 # Changelog / 更新日志
 
+## v1.3.4 — 2026-12-21
+
+### English
+- **Incremental Menu Bar Redraw**: Reuses static captions, arrows, and dividers to redraw only changed values and alert tiles while supporting mixed-DPI displays cleanly.
+- **Coalesced UI Updates & Real Sample Timestamps**: Coalesces main-thread refreshes under heavy load (retaining up to 60 recent samples) and records actual sample timestamps so sparkline hover scrub stays accurate across interval changes and sleep/lock pauses.
+- **Refined Alert Thresholds & Pressure-Driven Memory Alerts**: Memory alerts now follow macOS memory pressure (`Normal / Warning / Critical`) rather than raw usage percentage; updated thresholds for CPU load (`60% / 75% / 90%`), CPU temp (`65°C / 80°C`), and SSD temp (`60°C / 70°C`).
+- **Resilient Process Ranking & On-Demand Popover**: Defers Overview process ranking by 350 ms with up to 3 concurrent `footprint` prewarms, marks partial/failed queries clearly for one-click retry, constructs only the active popover tab on first open, and releases closed popover views after 30 seconds.
+- **Expanded Test Coverage**: Added `StabilityTests.swift` and expanded `RegressionTests.swift` covering incremental rendering, mixed-scale displays, sensor validation, coalesced updates, and real-timestamp history.
+
+### 简体中文
+- **菜单栏局部更新**：复用固定标题、网速箭头与分隔线，仅重绘变化数值和告警项，并支持多屏不同缩放比例下的原生绘制。
+- **刷新任务合并与真实采样时间戳**：主线程繁忙时自动合并待执行刷新（保留最近 60 次样本），折线图悬停读数按真实采样时间计算距今秒数，切换刷新间隔或锁屏暂停后依然准确。
+- **告警规则与内存压力优化**：内存告警改为完全跟随 macOS 系统内存压力（正常 / 偏高 / 严重），不再仅因占用率高误报；同步优化 CPU 负载（`60% / 75% / 90%`）、CPU 温度（`65°C / 80°C`）与 SSD 温度（`60°C / 70°C`）提醒阈值。
+- **进程排行与面板按需加载优化**：概览停留 350 ms 后再触发进程排行（最多并发预采 3 组），核对不完整时清晰标注“部分结果”并支持一键刷新重试；首次打开面板仅创建当前标签页，关闭 30 秒后释放弹窗视图。
+- **稳定性回归测试扩充**：新增 `StabilityTests.swift` 并扩充 `RegressionTests.swift`，覆盖局部重绘、多屏缩放、异常传感器过滤、慢 UI 合并与真实时间戳曲线。
+
+---
+
 ## v1.3.2 — 2026-12-20
 
 ### English

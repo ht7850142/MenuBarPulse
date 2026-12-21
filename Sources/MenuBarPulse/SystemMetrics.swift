@@ -123,10 +123,14 @@ struct GPUSnapshot: Sendable {
         modelName: String?,
         temperatureCelsius: Double? = nil
     ) {
-        self.isAvailable = isAvailable
-        self.utilizationRatio = utilizationRatio
-        self.rendererRatio = rendererRatio
-        self.tilerRatio = tilerRatio
+        // 驱动偶尔可能给出非有限数，不能把这些值传给 Int 或图表坐标。
+        func ratio(_ value: Double) -> Double {
+            value.isFinite ? min(max(value, 0), 1) : 0
+        }
+        self.isAvailable = isAvailable && utilizationRatio.isFinite
+        self.utilizationRatio = ratio(utilizationRatio)
+        self.rendererRatio = ratio(rendererRatio)
+        self.tilerRatio = ratio(tilerRatio)
         self.inUseMemoryBytes = inUseMemoryBytes
         self.modelName = modelName
         self.temperatureCelsius = temperatureCelsius
@@ -181,11 +185,22 @@ struct MemorySnapshot: Sendable {
         self.pressureLevel = pressureLevel
     }
 
+    // kern.memorystatus_vm_pressure_level 返回用户态的 Dispatch 压力标志。
+    // 容量和占用比只用于显示，无法取得压力时不推测状态。
+    var pressureAlertTier: Int {
+        switch pressureLevel {
+        case 2: return 1
+        case 4: return 3
+        default: return 0
+        }
+    }
+
     var pressureLabel: String {
         switch pressureLevel {
-        case 4: return L10n.tr("mem.pressure.critical")
+        case 1: return L10n.tr("mem.pressure.normal")
         case 2: return L10n.tr("mem.pressure.warn")
-        default: return L10n.tr("mem.pressure.normal")
+        case 4: return L10n.tr("mem.pressure.critical")
+        default: return "—"
         }
     }
 
@@ -207,7 +222,7 @@ struct MemorySnapshot: Sendable {
         usedBytes: 0,
         swapUsedBytes: 0,
         swapTotalBytes: 0,
-        pressureLevel: 1
+        pressureLevel: 0
     )
 }
 
@@ -445,21 +460,21 @@ enum MetricsFormatter {
     }
 
     static func formatCompactTemp(_ celsius: Double?, unit: TemperatureUnit) -> String {
-        guard let celsius else { return "--°" }
+        guard let celsius, celsius.isFinite else { return "--°" }
         let value = unit == .fahrenheit ? (celsius * 9.0 / 5.0 + 32.0) : celsius
         let suffix = unit == .fahrenheit ? "°F" : "°C"
         return String(format: "%.0f%@", value.rounded(), suffix)
     }
 
     static func formatDetailedTemp(_ celsius: Double?, unit: TemperatureUnit) -> String {
-        guard let celsius else { return "--" }
+        guard let celsius, celsius.isFinite else { return "--" }
         let value = unit == .fahrenheit ? (celsius * 9.0 / 5.0 + 32.0) : celsius
         let suffix = unit == .fahrenheit ? "°F" : "°C"
         return String(format: "%.1f%@", value, suffix)
     }
 
     static func formatCompactWatts(_ battery: BatterySnapshot) -> String {
-        guard battery.isPresent else { return "--W" }
+        guard battery.isPresent, battery.watts.isFinite else { return "--W" }
         let absW = abs(battery.watts)
         if battery.externalConnected && !battery.isCharging && absW < 0.5 {
             return battery.fullyCharged ? L10n.tr("battery.full") : L10n.tr("battery.hold")
@@ -796,14 +811,16 @@ private final class SMCPowerReader {
         })
     }
 
-    func readGPUTemperature() -> Double? { readTemperature(keys: gpuTempKeys) }
-    func readSSDTemperature() -> Double? { readTemperature(keys: ssdTempKeys) }
-    func readBatteryTemperature() -> Double? { readTemperature(keys: batteryTempKeys) }
+    func readGPUTemperature() -> Double? { readTemperature(keys: \.gpuTempKeys) }
+    func readSSDTemperature() -> Double? { readTemperature(keys: \.ssdTempKeys) }
+    func readBatteryTemperature() -> Double? { readTemperature(keys: \.batteryTempKeys) }
 
-    private func readTemperature(keys: [String]) -> Double? {
+    private func readTemperature(keys: KeyPath<SMCPowerReader, [String]>) -> Double? {
+        // 首次连接失败时键列表为空，必须先重连再读取列表。沿用 60 秒退避。
+        guard connection != 0 || reconnectIfAllowed() else { return nil }
         var sum = 0.0
         var count = 0
-        for key in keys {
+        for key in self[keyPath: keys] {
             guard let info = keyInfos[key] else { continue }
             let value: Double? = readValueBytes(keyName: key) { bytes in
                 if info.dataType == Self.typeFlt && bytes.count == 4 {
@@ -834,7 +851,7 @@ private final class SMCPowerReader {
         inBuf[42] = 9 // kSMCGetKeyInfo
         var outSize = 80
         let kr = IOConnectCallStructMethod(connection, 2, &inBuf, 80, &outBuf, &outSize)
-        guard kr == KERN_SUCCESS, outBuf[40] == 0 else { return nil }
+        guard kr == KERN_SUCCESS, outSize > 40, outBuf[40] == 0 else { return nil }
 
         let size = getUInt32(outBuf, offset: 28)
         let type = getUInt32(outBuf, offset: 32)
@@ -855,7 +872,9 @@ private final class SMCPowerReader {
             putUInt32(&inBuf, offset: 28, value: keyInfo.dataSize)
             inBuf[42] = 5 // kSMCReadKey
             var outSize = 80
-            return IOConnectCallStructMethod(connection, 2, &inBuf, 80, &outBuf, &outSize)
+            let result = IOConnectCallStructMethod(connection, 2, &inBuf, 80, &outBuf, &outSize)
+            if result == KERN_SUCCESS, outSize < 48 + Int(keyInfo.dataSize) { return kIOReturnUnderrun }
+            return result
         }
 
         var kr = performRead(info)
@@ -958,16 +977,37 @@ private final class GPUMetricsReader {
 
         return GPUSnapshot(
             isAvailable: true,
-            utilizationRatio: min(max(devPct / 100.0, 0), 1),
-            rendererRatio: min(max(rendererPct / 100.0, 0), 1),
-            tilerRatio: min(max(tilerPct / 100.0, 0), 1),
+            utilizationRatio: devPct / 100,
+            rendererRatio: rendererPct / 100,
+            tilerRatio: tilerPct / 100,
             inUseMemoryBytes: inUse,
             modelName: modelName
         )
     }
 }
 
-/// 底层系统指标采集器（仅在专用后台串行队列调用，无额外内存分配与锁竞争）
+/// 系统功耗可能不受机型支持。记住上次是否请求过，避免因读数为空而每秒重试。
+struct BatteryPolling {
+    private var lastRead: TimeInterval?
+    private var requestedSystemPower = false
+
+    mutating func begin(at now: TimeInterval, force: Bool, includeSystemPower: Bool, unavailable: Bool) -> Bool {
+        if let lastRead {
+            let elapsed = now - lastRead
+            if unavailable {
+                // 服务暂时离线或台式机没有电池。唤醒时 resetBaselines 会重置等待时间。
+                if elapsed < 30 { return false }
+            } else if !force && elapsed < 2 && !(includeSystemPower && !requestedSystemPower) {
+                return false
+            }
+        }
+        lastRead = now
+        requestedSystemPower = includeSystemPower
+        return true
+    }
+}
+
+/// 底层系统指标采集器，仅在专用后台串行队列调用。
 final class SystemMetricsSampler {
     private struct CPUTicks {
         var user: UInt64
@@ -976,10 +1016,14 @@ final class SystemMetricsSampler {
         var nice: UInt64
     }
 
-    private lazy var thermalReader = ThermalSensorReader()
-    private lazy var smcReader = SMCPowerReader()
-    private lazy var gpuReader = GPUMetricsReader()
-    private lazy var dynamicStore: SCDynamicStore? = SCDynamicStoreCreate(nil, "io.github.ht7850142.menubar-pulse.net" as CFString, nil, nil)
+    private final class SensorReaders {
+        lazy var thermal = ThermalSensorReader()
+        lazy var smc = SMCPowerReader()
+        lazy var gpu = GPUMetricsReader()
+    }
+
+    private var sensors = SensorReaders()
+    private var dynamicStore: SCDynamicStore?
     private let hostPort: mach_port_t = mach_host_self()
     private let pageSizeBytes: UInt64
     private let totalPhysicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
@@ -994,7 +1038,7 @@ final class SystemMetricsSampler {
     private var lastSSDThermalUptime: TimeInterval?
     private var lastBatteryThermal: Double?
     private var lastBatteryThermalUptime: TimeInterval?
-    private var lastPressureLevel: Int = 1
+    private var lastPressureLevel: Int = 0
     private var lastPressureUptime: TimeInterval?
 
     private var networkCounters = DeviceCounters()
@@ -1005,7 +1049,7 @@ final class SystemMetricsSampler {
     private var lastNetworkScope: NetworkScope?
 
     private var lastBattery: BatterySnapshot?
-    private var lastBatteryUptime: TimeInterval?
+    private var batteryPolling = BatteryPolling()
     private var lastBatteryMetaUptime: TimeInterval?
     private var cachedMaxCapacity: Int = 100
     private var cachedTimeMinutes: Int?
@@ -1015,7 +1059,6 @@ final class SystemMetricsSampler {
     private var lastExternalConnected: Bool?
     private var lastIsCharging: Bool?
     private var batteryService: io_service_t = 0
-    private var batteryServiceResolved = false
     private var iflistBuffer: [UInt8] = []
 
     init() {
@@ -1035,7 +1078,17 @@ final class SystemMetricsSampler {
     }
 
     /// 休眠唤醒时调用，清空差分基线以防出现虚高尖峰
-    func resetBaselines() {
+    func resetBaselines(afterSystemSleep: Bool = false) {
+        if afterSystemSleep {
+            // 休眠后服务可能已经重建。仅在下一次请求相应指标时重新获取句柄。
+            sensors = SensorReaders()
+            dynamicStore = nil
+            if batteryService != 0 {
+                IOObjectRelease(batteryService)
+                batteryService = 0
+            }
+            lastBattery = nil
+        }
         prevCPUTicks = nil
         prevPerCoreTicks.removeAll(keepingCapacity: true)
         lastThermalUptime = nil
@@ -1046,13 +1099,12 @@ final class SystemMetricsSampler {
         networkCounters.resetBaseline()
         diskCounters.resetBaseline()
         lastPrimaryRouteUptime = nil
-        lastBatteryUptime = nil
+        batteryPolling = BatteryPolling()
         lastBatteryMetaUptime = nil
     }
 
-    func sample(mask: SampleMask = .all) -> MetricsSnapshot {
+    func sample(mask: SampleMask = .all, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> MetricsSnapshot {
         autoreleasepool {
-            let now = ProcessInfo.processInfo.systemUptime
             let cpu: CPUSnapshot
             if mask.includeCPU || mask.includeCPUTemp {
                 cpu = sampleCPU(
@@ -1070,7 +1122,7 @@ final class SystemMetricsSampler {
             let gpuTemp = mask.includeGPUTemp ? sampleGPUTemperature(forceSlow: mask.forceSlowSensors, now: now) : nil
             let gpu: GPUSnapshot
             if mask.includeGPU {
-                let raw = gpuReader.readGPU(now: now)
+                let raw = sensors.gpu.readGPU(now: now)
                 gpu = GPUSnapshot(
                     isAvailable: raw.isAvailable,
                     utilizationRatio: raw.utilizationRatio,
@@ -1232,7 +1284,7 @@ final class SystemMetricsSampler {
     static func computeBatteryHealthPercent(nominalOrMaxMAh: Int, designMAh: Int) -> Int? {
         guard nominalOrMaxMAh > 0, designMAh > 0 else { return nil }
         let raw = (Double(nominalOrMaxMAh) / Double(designMAh) * 100.0).rounded()
-        return min(100, max(1, Int(raw)))
+        return Int(min(100, max(1, raw)))
     }
 
     /// 一次性检测机器是否内置电池（启动时确定宽度，避免首次采样前后跳变）
@@ -1356,7 +1408,7 @@ final class SystemMetricsSampler {
                 || lastThermalUptime == nil
                 || (now - (lastThermalUptime ?? 0)) >= 4.0
             if shouldRefreshThermal {
-                lastThermal = thermalReader.readTemperature()
+                lastThermal = sensors.thermal.readTemperature()
                 lastThermalUptime = now
             }
             thermal = lastThermal
@@ -1414,10 +1466,12 @@ final class SystemMetricsSampler {
             }
         }
         if includeDetails || lastPressureUptime == nil || (now - (lastPressureUptime ?? 0)) >= 4.0 {
-            var rawPressure: Int32 = 1
+            var rawPressure: Int32 = 0
             var pSize = MemoryLayout<Int32>.size
             if sysctlbyname("kern.memorystatus_vm_pressure_level", &rawPressure, &pSize, nil, 0) == 0 {
                 lastPressureLevel = Int(rawPressure)
+            } else {
+                lastPressureLevel = 0
             }
             lastPressureUptime = now
         }
@@ -1473,6 +1527,9 @@ final class SystemMetricsSampler {
         }
         lastPrimaryRouteUptime = now
 
+        if dynamicStore == nil {
+            dynamicStore = SCDynamicStoreCreate(nil, "io.github.ht7850142.menubar-pulse.net" as CFString, nil, nil)
+        }
         guard let store = dynamicStore else {
             cachedPrimaryInterface = nil
             cachedPrimaryIfIndex = nil
@@ -1529,7 +1586,7 @@ final class SystemMetricsSampler {
 
     private func sampleGPUTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
         if forceSlow || lastGPUThermalUptime == nil || (now - (lastGPUThermalUptime ?? 0)) >= 4.0 {
-            lastGPUThermal = smcReader.readGPUTemperature() ?? thermalReader.readGPUTemperature()
+            lastGPUThermal = sensors.smc.readGPUTemperature() ?? sensors.thermal.readGPUTemperature()
             lastGPUThermalUptime = now
         }
         return lastGPUThermal
@@ -1537,7 +1594,7 @@ final class SystemMetricsSampler {
 
     private func sampleSSDTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
         if forceSlow || lastSSDThermalUptime == nil || (now - (lastSSDThermalUptime ?? 0)) >= 4.0 {
-            lastSSDThermal = thermalReader.readSSDTemperature() ?? smcReader.readSSDTemperature()
+            lastSSDThermal = sensors.thermal.readSSDTemperature() ?? sensors.smc.readSSDTemperature()
             lastSSDThermalUptime = now
         }
         return lastSSDThermal
@@ -1545,7 +1602,7 @@ final class SystemMetricsSampler {
 
     private func sampleBatteryTemperature(forceSlow: Bool, now: TimeInterval) -> Double? {
         if forceSlow || lastBatteryThermalUptime == nil || (now - (lastBatteryThermalUptime ?? 0)) >= 4.0 {
-            lastBatteryThermal = thermalReader.readBatteryTemperature() ?? smcReader.readBatteryTemperature()
+            lastBatteryThermal = sensors.thermal.readBatteryTemperature() ?? sensors.smc.readBatteryTemperature()
             lastBatteryThermalUptime = now
         }
         return lastBatteryThermal
@@ -1577,19 +1634,14 @@ final class SystemMetricsSampler {
     }
 
     func sampleBattery(forceSlow: Bool, includeSystemPower: Bool, now: TimeInterval) -> BatterySnapshot {
-        let shouldRefreshFast = forceSlow
-            || lastBatteryUptime == nil
-            || (includeSystemPower && lastBattery?.systemWatts == nil)
-            || (now - (lastBatteryUptime ?? 0)) >= 2.0
-        if !shouldRefreshFast, let cached = lastBattery {
-            return cached
-        }
+        guard batteryPolling.begin(at: now, force: forceSlow, includeSystemPower: includeSystemPower,
+                                   unavailable: lastBattery?.isPresent == false) else { return lastBattery ?? .empty }
 
         // 缓存电池服务句柄；通过轻量 CurrentCapacity 校验有效性，失效时自动重连一次
         func resolveBatteryService() -> io_service_t {
-            if !batteryServiceResolved {
+            if batteryService == 0 {
                 batteryService = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
-                batteryServiceResolved = true
+                lastBatteryMetaUptime = nil
             }
             return batteryService
         }
@@ -1597,7 +1649,6 @@ final class SystemMetricsSampler {
         var service = resolveBatteryService()
         guard service != 0 else {
             lastBattery = .empty
-            lastBatteryUptime = now
             return .empty
         }
 
@@ -1605,7 +1656,6 @@ final class SystemMetricsSampler {
         if rawCurrentCap == nil {
             IOObjectRelease(service)
             batteryService = 0
-            batteryServiceResolved = false
             service = resolveBatteryService()
             if service != 0 {
                 rawCurrentCap = (IORegistryEntryCreateCFProperty(service, "CurrentCapacity" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? NSNumber)?.intValue
@@ -1613,8 +1663,11 @@ final class SystemMetricsSampler {
         }
 
         guard service != 0, let currentCap = rawCurrentCap else {
+            if service != 0 {
+                IOObjectRelease(service)
+                batteryService = 0
+            }
             lastBattery = .empty
-            lastBatteryUptime = now
             return .empty
         }
 
@@ -1670,11 +1723,11 @@ final class SystemMetricsSampler {
             lastBatteryMetaUptime = now
         }
 
-        let percent = min(max(Int((Double(currentCap) / Double(cachedMaxCapacity) * 100.0).rounded()), 0), 100)
+        let percent = Int((Double(min(max(currentCap, 0), cachedMaxCapacity)) / Double(cachedMaxCapacity) * 100).rounded())
 
         // 优先使用 AppleSMC 秒级实时电压/电流；若不可用则回退到 AppleSmartBattery
         let watts: Double
-        if let smcWatts = smcReader.readBatteryWatts() {
+        if let smcWatts = sensors.smc.readBatteryWatts() {
             watts = smcWatts
         } else {
             let voltageMV = int64("Voltage") ?? 0
@@ -1682,7 +1735,7 @@ final class SystemMetricsSampler {
             watts = Double(voltageMV) * Double(amperageMA) / 1_000_000.0
         }
 
-        let systemWatts = includeSystemPower ? smcReader.readSystemWatts() : nil
+        let systemWatts = includeSystemPower ? sensors.smc.readSystemWatts() : nil
 
         let snapshot = BatterySnapshot(
             isPresent: true,
@@ -1698,7 +1751,6 @@ final class SystemMetricsSampler {
             healthPercent: cachedHealthPercent
         )
         lastBattery = snapshot
-        lastBatteryUptime = now
         return snapshot
     }
 

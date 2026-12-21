@@ -50,6 +50,10 @@ struct RankingCache {
         completedAt = nil
     }
 
+    mutating func cancelPending() {
+        isLoading = false
+    }
+
     func ageSeconds(at now: TimeInterval) -> Int? {
         completedAt.map { max(0, Int((now - $0).rounded())) }
     }
@@ -88,11 +92,9 @@ extension SystemMetricsSampler {
         }
 
         let groupList = Array(groups.values)
-        let prewarm = groupList
-            .filter { $0.readable && $0.upperBound > 0 && $0.pids.count >= 2 }
-            .sorted { $0.upperBound == $1.upperBound ? $0.name < $1.name : $0.upperBound > $1.upperBound }
-            .prefix(4)
-            .map(\.pids)
+        // 上界前三一定会核对。单进程可直接取值，其余候选交给 rank 按需追加。
+        let candidates = memoryCandidates(groupList)
+        let prewarm = candidates.prefix(3).filter { $0.pids.count > 1 }.map(\.pids)
 
         enum CachedMeasure: Sendable {
             case bytes(UInt64)
@@ -109,7 +111,7 @@ extension SystemMetricsSampler {
         }
 
         let cacheSnapshot = prewarmed.withLock { $0 }
-        return rank(groupList) { pids in
+        return rank(groupList, sortedCandidates: candidates) { pids in
             switch cacheSnapshot[pids] {
             case let .bytes(value):
                 return value
@@ -147,16 +149,21 @@ extension SystemMetricsSampler {
         return parseFootprint(retryText, expected: alive)
     }
 
+    private static func memoryCandidates(_ groups: [ProcessGroup]) -> [ProcessGroup] {
+        groups.filter { $0.readable && $0.upperBound > 0 && !$0.pids.isEmpty }
+            .sorted { $0.upperBound == $1.upperBound ? $0.name < $1.name : $0.upperBound > $1.upperBound }
+    }
+
     /// 各进程的独立 footprint 之和仅用于判断是否还可能进入前三。
     /// 按上界从高到低核对。第三名已确定超过剩余上界后即可结束。
-    static func rank(_ groups: [ProcessGroup], measure: ([pid_t]) -> UInt64?) -> TopProcessesSnapshot {
+    static func rank(_ groups: [ProcessGroup], sortedCandidates: [ProcessGroup]? = nil,
+                     measure: ([pid_t]) -> UInt64?) -> TopProcessesSnapshot {
         let cpu = groups.filter { $0.cpu > 0.1 }
             .sorted { $0.cpu == $1.cpu ? $0.name < $1.name : $0.cpu > $1.cpu }
             .prefix(3).map { ProcessUsageEntry(name: $0.name, cpuPercent: $0.cpu, memoryBytes: 0) }
         var best: [ProcessUsageEntry] = []
         var incomplete = false
-        let candidates = groups.filter { $0.readable && $0.upperBound > 0 && !$0.pids.isEmpty }
-            .sorted { $0.upperBound == $1.upperBound ? $0.name < $1.name : $0.upperBound > $1.upperBound }
+        let candidates = sortedCandidates ?? memoryCandidates(groups)
 
         for group in candidates {
             if best.count == 3, group.upperBound < best[2].memoryBytes { break }

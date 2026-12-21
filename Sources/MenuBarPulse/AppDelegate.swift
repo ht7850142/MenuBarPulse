@@ -1,7 +1,45 @@
 import AppKit
+import os
+
+/// 主线程繁忙时只排一个刷新任务。保留最近的采样供曲线使用，界面只画最后一帧。
+struct PendingSamples: Sendable {
+    struct Entry: Sendable {
+        let snapshot: MetricsSnapshot
+        let mask: SampleMask
+        let uptime: TimeInterval
+        let generation: UInt
+    }
+
+    private let buffer = OSAllocatedUnfairLock(initialState: [Entry]())
+
+    func append(_ sample: Entry) -> Bool {
+        buffer.withLock { entries in
+            let needsDispatch = entries.isEmpty
+            if entries.count == MetricsHistory.capacity { entries.removeFirst() }
+            entries.append(sample)
+            return needsDispatch
+        }
+    }
+
+    func drain(generation: UInt?, into history: inout MetricsHistory) -> MetricsSnapshot? {
+        let samples = buffer.withLock { entries in
+            defer { entries = [] }
+            return entries
+        }
+        // 暂停时丢弃整批。重新启动采样后，同一批里也可能包含旧计时器留下的读数。
+        guard let generation else { return nil }
+        var latest: MetricsSnapshot?
+        for sample in samples where sample.generation == generation {
+            history.record(sample.snapshot, mask: sample.mask, at: sample.uptime)
+            latest = sample.snapshot
+        }
+        return latest
+    }
+}
 
 /// 后台采样调度器（将非 Sendable 的底层增量状态严格封闭在串行队列内）
 private final class MetricsWorker: @unchecked Sendable {
+    typealias Completion = @Sendable (MetricsSnapshot, SampleMask, TimeInterval) -> Void
     private let queue = DispatchQueue(label: "io.github.ht7850142.menubar-pulse.metrics", qos: .utility)
     private let sampler = SystemMetricsSampler()
     private var timer: DispatchSourceTimer?
@@ -16,7 +54,7 @@ private final class MetricsWorker: @unchecked Sendable {
     func start(
         intervalSeconds: Int,
         mask: SampleMask,
-        onSample: @escaping @Sendable (MetricsSnapshot) -> Void
+        onSample: @escaping Completion
     ) {
         stop()
 
@@ -29,8 +67,7 @@ private final class MetricsWorker: @unchecked Sendable {
         source.schedule(deadline: .now(), repeating: interval, leeway: .milliseconds(400))
         source.setEventHandler { [weak self] in
             guard let self else { return }
-            let snapshot = self.sampler.sample(mask: self.currentMask)
-            onSample(snapshot)
+            self.sample(mask: self.currentMask, onSample: onSample)
         }
         timer = source
         source.resume()
@@ -41,12 +78,15 @@ private final class MetricsWorker: @unchecked Sendable {
         timer = nil
     }
 
-    func sampleOnce(mask: SampleMask, onSample: @escaping @Sendable (MetricsSnapshot) -> Void) {
+    func sampleOnce(mask: SampleMask, onSample: @escaping Completion) {
         queue.async { [weak self] in
-            guard let self else { return }
-            let snapshot = self.sampler.sample(mask: mask)
-            onSample(snapshot)
+            self?.sample(mask: mask, onSample: onSample)
         }
+    }
+
+    private func sample(mask: SampleMask, onSample: Completion) {
+        let now = ProcessInfo.processInfo.systemUptime
+        onSample(sampler.sample(mask: mask, now: now), mask, now)
     }
 
     /// 进程列表查询放到独立的并发全局队列，避免高负载时阻塞主采样计时器
@@ -57,10 +97,34 @@ private final class MetricsWorker: @unchecked Sendable {
         }
     }
 
-    func resetBaseline() {
+    func resetBaseline(afterSystemSleep: Bool) {
         queue.async { [weak self] in
-            self?.sampler.resetBaselines()
+            self?.sampler.resetBaselines(afterSystemSleep: afterSystemSleep)
         }
+    }
+}
+
+/// 系统唤醒、亮屏、解锁没有固定顺序，直到最后一个暂停原因解除才恢复。
+struct SamplingPauseState {
+    enum Reason { case system, screen, session, lock }
+    enum Change: Equatable { case none, pause, resume(clearHistory: Bool) }
+
+    private var reasons: Set<Reason> = []
+    private var slept = false
+    var isPaused: Bool { !reasons.isEmpty }
+
+    mutating func set(_ paused: Bool, reason: Reason) -> Change {
+        let wasPaused = isPaused
+        if paused {
+            reasons.insert(reason)
+            if reason == .system { slept = true }
+        } else {
+            reasons.remove(reason)
+        }
+        guard wasPaused != isPaused else { return .none }
+        if isPaused { return .pause }
+        defer { slept = false }
+        return .resume(clearHistory: slept)
     }
 }
 
@@ -77,12 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var latestSnapshot: MetricsSnapshot = .empty
     private var history = MetricsHistory()
 
-    private var isDetailUIOpen: Bool {
-        popoverController.isShown
-    }
-
-    /// 暂停采集的原因（系统睡眠、屏幕熄灭、锁屏、切换到其他用户），任一存在即暂停
-    private var pauseReasons: Set<String> = []
+    private var pauseState = SamplingPauseState()
+    private var samplingGeneration: UInt = 0
+    private let pendingSamples = PendingSamples()
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var screenObserver: NSObjectProtocol?
@@ -168,8 +229,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popoverController.onQuit = {
             NSApp.terminate(nil)
         }
-        popoverController.onOpenChanged = { [weak self] _ in
-            self?.handleDetailUIOpenChanged()
+        popoverController.onOpenChanged = { [weak self] open in
+            self?.handleDetailUIOpenChanged(open)
+        }
+        popoverController.onTabChanged = { [weak self] in
+            self?.updateDetailSampling()
         }
     }
 
@@ -214,32 +278,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openActivityMonitor()
     }
 
-    private func handleDetailUIOpenChanged() {
-        if isDetailUIOpen {
-            // 若用户能点开仪表盘或菜单，屏幕必然处于解锁唤醒态，防止极端情况下遗漏解锁通知导致永久暂停
-            setPaused(false, reason: "lock")
-            setPaused(false, reason: "screen")
+    private func handleDetailUIOpenChanged(_ open: Bool) {
+        if open {
+            // 用户点开菜单时屏幕已经解锁，弥补可能遗漏的通知。
+            setPaused(false, reason: .lock)
+            setPaused(false, reason: .screen)
             collapseManager.cancelAutoCollapse()
-            if !preferences.hasVisibleMonitors {
-                restartSamplingIfNeeded()
-            } else {
-                let scope = preferences.settings.networkScope
-                worker.updateMask(.menu(networkScope: scope))
-                worker.sampleOnce(mask: .all(networkScope: scope)) { [weak self] snapshot in
-                    DispatchQueue.main.async { [weak self] in
-                        self?.handleSnapshot(snapshot, maskOverride: .all(networkScope: scope))
-                    }
-                }
-            }
-        } else {
-            if !preferences.hasVisibleMonitors {
-                restartSamplingIfNeeded()
-            } else {
-                worker.updateMask(currentSampleMask())
-            }
-            if collapseManager.isEnabled && !collapseManager.isCollapsed {
-                collapseManager.rescheduleAutoCollapse()
-            }
+        } else if collapseManager.isEnabled && !collapseManager.isCollapsed {
+            collapseManager.rescheduleAutoCollapse()
+        }
+        updateDetailSampling()
+    }
+
+    private func updateDetailSampling() {
+        guard preferences.hasVisibleMonitors else {
+            restartSamplingIfNeeded()
+            return
+        }
+        worker.updateMask(currentSampleMask())
+        if popoverController.isOverviewShown && !pauseState.isPaused {
+            let mask = SampleMask.all(networkScope: preferences.settings.networkScope)
+            worker.sampleOnce(mask: mask, onSample: sampleHandler())
         }
     }
 
@@ -274,7 +333,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func currentSampleMask() -> SampleMask {
         let s = preferences.settings
-        if isDetailUIOpen {
+        if popoverController.isOverviewShown {
             return .menu(networkScope: s.networkScope)
         }
         return SampleMask(
@@ -302,10 +361,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         barController.syncModules(settings: settings, hasBattery: hasBuiltInBattery)
         barController.render(snapshot: latestSnapshot, settings: settings, force: true)
-        popoverController.syncSettingsUI()
-        if popoverController.isShown {
-            popoverController.update(snapshot: latestSnapshot, history: history, isCollapsed: collapseManager.isCollapsed)
-        }
 
         collapseManager.setEnabled(settings.collapseEnabled)
         collapseManager.updateConfiguration(
@@ -329,6 +384,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        // 快捷键注册和折叠开关都可能改变最终状态。面板打开期间不要重新开始自动收起倒计时。
+        popoverController.syncSettingsUI()
+        if popoverController.isShown {
+            collapseManager.cancelAutoCollapse()
+            popoverController.update(snapshot: latestSnapshot, history: history, isCollapsed: collapseManager.isCollapsed)
+        }
         if restartTimer {
             restartSamplingIfNeeded()
         } else {
@@ -337,31 +398,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func restartSamplingIfNeeded() {
-        guard pauseReasons.isEmpty else {
+        samplingGeneration &+= 1
+        guard !pauseState.isPaused else {
             worker.stop()
             return
         }
         let s = preferences.settings
-        let shouldSampleContinuously = preferences.hasVisibleMonitors || isDetailUIOpen
+        let shouldSampleContinuously = preferences.hasVisibleMonitors || popoverController.isOverviewShown
         let mask = currentSampleMask()
         if shouldSampleContinuously {
             let effectiveInterval = ProcessInfo.processInfo.isLowPowerModeEnabled
                 ? max(2, s.refreshInterval * 2)
                 : s.refreshInterval
-            worker.start(intervalSeconds: effectiveInterval, mask: mask) { [weak self] snapshot in
-                DispatchQueue.main.async { [weak self] in
-                    self?.handleSnapshot(snapshot)
-                }
-            }
+            worker.start(intervalSeconds: effectiveInterval, mask: mask, onSample: sampleHandler())
         } else {
             worker.stop()
         }
     }
 
-    private func handleSnapshot(_ snapshot: MetricsSnapshot, maskOverride: SampleMask? = nil) {
+    private func sampleHandler() -> MetricsWorker.Completion {
+        let generation = samplingGeneration
+        let pending = pendingSamples
+        return { [weak self] snapshot, mask, uptime in
+            let entry = PendingSamples.Entry(snapshot: snapshot, mask: mask, uptime: uptime, generation: generation)
+            guard pending.append(entry) else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.handlePendingSamples()
+            }
+        }
+    }
+
+    private func handlePendingSamples() {
+        let generation = pauseState.isPaused ? nil : samplingGeneration
+        guard let snapshot = pendingSamples.drain(generation: generation, into: &history) else { return }
         latestSnapshot = snapshot
-        let mask = maskOverride ?? currentSampleMask()
-        history.record(snapshot, mask: mask, at: ProcessInfo.processInfo.systemUptime)
         barController.render(snapshot: snapshot, settings: preferences.settings)
         if popoverController.isShown {
             popoverController.update(snapshot: snapshot, history: history, isCollapsed: collapseManager.isCollapsed)
@@ -388,35 +458,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         applySettingsAndRefresh(restartTimer: false)
     }
 
-    private func setPaused(_ paused: Bool, reason: String) {
-        let wasPaused = !pauseReasons.isEmpty
-        if paused {
-            pauseReasons.insert(reason)
-        } else {
-            pauseReasons.remove(reason)
-        }
-        let isPaused = !pauseReasons.isEmpty
-        guard wasPaused != isPaused else { return }
-        if isPaused {
+    private func setPaused(_ paused: Bool, reason: SamplingPauseState.Reason) {
+        switch pauseState.set(paused, reason: reason) {
+        case .none:
+            return
+        case .pause:
             worker.stop()
-        } else {
-            worker.resetBaseline()
-            if reason == "system" {
-                history.clear()
-            }
+        case let .resume(clearHistory):
+            worker.resetBaseline(afterSystemSleep: clearHistory)
+            if clearHistory { history.clear() }
             restartSamplingIfNeeded()
         }
     }
 
     private func registerWorkspaceNotifications() {
         let center = NSWorkspace.shared.notificationCenter
-        let pausePairs: [(Notification.Name, Bool, String)] = [
-            (NSWorkspace.willSleepNotification, true, "system"),
-            (NSWorkspace.didWakeNotification, false, "system"),
-            (NSWorkspace.screensDidSleepNotification, true, "screen"),
-            (NSWorkspace.screensDidWakeNotification, false, "screen"),
-            (NSWorkspace.sessionDidResignActiveNotification, true, "session"),
-            (NSWorkspace.sessionDidBecomeActiveNotification, false, "session")
+        let pausePairs: [(Notification.Name, Bool, SamplingPauseState.Reason)] = [
+            (NSWorkspace.willSleepNotification, true, .system),
+            (NSWorkspace.didWakeNotification, false, .system),
+            (NSWorkspace.screensDidSleepNotification, true, .screen),
+            (NSWorkspace.screensDidWakeNotification, false, .screen),
+            (NSWorkspace.sessionDidResignActiveNotification, true, .session),
+            (NSWorkspace.sessionDidBecomeActiveNotification, false, .session)
         ]
         for (name, paused, reason) in pausePairs {
             let observer = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -435,7 +498,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for (name, paused) in lockPairs {
             let observer = distCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.setPaused(paused, reason: "lock")
+                    self?.setPaused(paused, reason: .lock)
                 }
             }
             distributedObservers.append(observer)

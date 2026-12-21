@@ -9,11 +9,10 @@ final class SparklineView: NSView {
     var minAutoScale: Double
     var capacity: Int
     var showGridline: Bool
-    var sampleStepSeconds: Int = 1
     var hoverFormatter: ((_ primary: Double, _ secondary: Double?, _ secondsAgo: Int) -> String)?
 
-    private var primaryValues: [Double] = []
-    private var secondaryValues: [Double] = []
+    private var primaryValues: [MetricPoint] = []
+    private var secondaryValues: [MetricPoint] = []
     private var hoveredIndex: Int?
     private var trackingArea: NSTrackingArea?
 
@@ -39,14 +38,23 @@ final class SparklineView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func update(primary: [Double], secondary: [Double] = []) {
-        guard primary != primaryValues || secondary != secondaryValues else { return }
+    nonisolated static func sameGraph(_ lhs: [MetricPoint], _ rhs: [MetricPoint]) -> Bool {
+        guard lhs.count == rhs.count else { return false }
+        for i in lhs.indices where lhs[i].value != rhs[i].value { return false }
+        return true
+    }
+
+    func update(primary: [MetricPoint], secondary: [MetricPoint] = []) {
+        // 数值不变时也要保存新时间。没有悬停提示时才可跳过重绘。
+        let redraw = hoveredIndex != nil
+            || !Self.sameGraph(primary, primaryValues)
+            || !Self.sameGraph(secondary, secondaryValues)
         primaryValues = primary
         secondaryValues = secondary
         if let idx = hoveredIndex, idx >= min(primaryValues.count, capacity) {
             hoveredIndex = nil
         }
-        needsDisplay = true
+        if redraw { needsDisplay = true }
     }
 
     override func updateTrackingAreas() {
@@ -117,8 +125,8 @@ final class SparklineView: NSView {
         if let fixedMax, fixedMax > 0 {
             maxValue = fixedMax
         } else {
-            let peakPrimary = primaryValues.max() ?? 0
-            let peakSecondary = secondaryValues.max() ?? 0
+            let peakPrimary = primaryValues.reduce(0.0) { max($0, $1.value) }
+            let peakSecondary = secondaryValues.reduce(0.0) { max($0, $1.value) }
             maxValue = max(minAutoScale, max(peakPrimary, peakSecondary) * 1.15)
         }
 
@@ -158,7 +166,7 @@ final class SparklineView: NSView {
 
             if let hIdx = hoveredIndex, hIdx >= 0, hIdx < pointsCount {
                 drawHoverOverlay(index: hIdx, count: pointsCount, plot: plot, step: step, maxValue: maxValue)
-            } else if let lastVal = primaryValues.last {
+            } else if let lastVal = primaryValues.last?.value {
                 let norm = CGFloat(min(max(lastVal / maxValue, 0), 1))
                 let dotY = plot.minY + norm * plot.height
                 let dotRect = NSRect(x: plot.maxX - 2.0, y: dotY - 2.0, width: 4.0, height: 4.0)
@@ -171,9 +179,9 @@ final class SparklineView: NSView {
     }
 
     private func drawHoverOverlay(index: Int, count: Int, plot: NSRect, step: CGFloat, maxValue: Double) {
-        let primarySlice = Array(primaryValues.suffix(capacity))
-        let secondarySlice = Array(secondaryValues.suffix(capacity))
-        guard index < primarySlice.count else { return }
+        let primaryIndex = primaryValues.count - count + index
+        guard primaryValues.indices.contains(primaryIndex) else { return }
+        let point = primaryValues[primaryIndex]
 
         let startIndex = capacity - count
         let x = plot.minX + CGFloat(startIndex + index) * step
@@ -187,7 +195,7 @@ final class SparklineView: NSView {
         cursor.stroke()
 
         // Highlighted dots
-        let pVal = primarySlice[index]
+        let pVal = point.value
         let pNorm = CGFloat(min(max(pVal / maxValue, 0), 1))
         let pY = plot.minY + pNorm * plot.height
         let pDot = NSRect(x: x - 2.8, y: pY - 2.8, width: 5.6, height: 5.6)
@@ -197,10 +205,10 @@ final class SparklineView: NSView {
         NSBezierPath(ovalIn: pDot).fill()
 
         var sVal: Double?
-        if let secondaryColor, !secondarySlice.isEmpty {
-            let sOffset = secondarySlice.count - primarySlice.count + index
-            if sOffset >= 0 && sOffset < secondarySlice.count {
-                let sv = secondarySlice[sOffset]
+        if let secondaryColor, !secondaryValues.isEmpty {
+            let sOffset = secondaryValues.count - count + index
+            if secondaryValues.indices.contains(sOffset) {
+                let sv = secondaryValues[sOffset].value
                 sVal = sv
                 let sNorm = CGFloat(min(max(sv / maxValue, 0), 1))
                 let sY = plot.minY + sNorm * plot.height
@@ -211,7 +219,7 @@ final class SparklineView: NSView {
 
         // Value + relative time pill
         guard let formatter = hoverFormatter else { return }
-        let secondsAgo = max(0, (count - 1 - index) * max(1, sampleStepSeconds))
+        let secondsAgo = point.secondsAgo(at: ProcessInfo.processInfo.systemUptime)
         let label = formatter(pVal, sVal, secondsAgo) as NSString
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium),
@@ -236,7 +244,7 @@ final class SparklineView: NSView {
         label.draw(at: NSPoint(x: pillRect.minX + padX, y: pillRect.midY - textSize.height / 2.0), withAttributes: attrs)
     }
 
-    private func makeLinePath(values: [Double], in plot: NSRect, maxValue: Double) -> NSBezierPath {
+    private func makeLinePath(values: [MetricPoint], in plot: NSRect, maxValue: Double) -> NSBezierPath {
         let path = NSBezierPath()
         let slice = values.suffix(capacity)
         let count = slice.count
@@ -245,9 +253,9 @@ final class SparklineView: NSView {
         let step = plot.width / CGFloat(max(1, capacity - 1))
         let startIndex = capacity - count
 
-        for (offset, raw) in slice.enumerated() {
+        for (offset, point) in slice.enumerated() {
             let x = plot.minX + CGFloat(startIndex + offset) * step
-            let norm = CGFloat(min(max(raw / maxValue, 0), 1))
+            let norm = CGFloat(min(max(point.value / maxValue, 0), 1))
             let y = plot.minY + norm * plot.height
             let pt = NSPoint(x: x, y: y)
             if offset == 0 {
@@ -341,16 +349,9 @@ final class CoreBarsView: NSView {
             let clamped = CGFloat(min(max(raw, 0), 1))
             let fillH = clamped > 0.01 ? max(2.0, bounds.height * clamped) : 0
             if fillH > 0 {
-                let color: NSColor
-                if clamped >= 0.90 {
-                    color = .systemRed
-                } else if clamped >= 0.75 {
-                    color = .systemOrange
-                } else if clamped >= 0.50 {
-                    color = MonitorStatusRenderer.amberWarningColor
-                } else {
-                    color = .systemBlue
-                }
+                let color = MonitorStatusRenderer.accentColor(
+                    for: AlertThresholds.cpuUsage.tier(for: raw), fallback: .systemBlue
+                )
                 NSGraphicsContext.saveGraphicsState()
                 trackPath.addClip()
                 color.withAlphaComponent(isHovered ? 1.0 : 0.85).setFill()
