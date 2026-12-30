@@ -401,12 +401,16 @@ typealias Sampler = SystemMetricsSampler
     #expect(MonitorStatusRenderer.moduleContentWidth(.batteryTemp, settings: settings) == 28.0)
 
     let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: settings)
-    #expect(defaultWidth == 196.0)
+    #expect(defaultWidth == 222.0)
+
+    var compactSettings = settings
+    compactSettings.memoryStyle = .barPercentAndBytes
+    #expect(MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: compactSettings) == 196.0)
 
     settings.showGPU = true
     settings.appearanceStyle = .pressureColor
     let gpuWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .gpu, .memory, .battery], settings: settings)
-    #expect(gpuWidth == 227.0)
+    #expect(gpuWidth == 253.0)
 
     let normalSnap = MetricsSnapshot(
         cpu: CPUSnapshot(totalRatio: 0.22, userRatio: 0.15, systemRatio: 0.07, temperatureCelsius: 38.0, peakTemperatureCelsius: 42.0, sensorCount: 6),
@@ -836,6 +840,7 @@ private func renderedPixels(_ image: NSImage, scale: CGFloat) throws -> Data {
     defer { defaults.removePersistentDomain(forName: suite) }
     var settings = PreferencesStore(defaults: defaults, hasBattery: true).settings
     settings.appearanceStyle = .pressureColor
+    settings.memoryStyle = .barPercentAndBytes
     settings.showNetwork = true
     settings.showCPU = true
     settings.showCPUTemp = true
@@ -947,49 +952,101 @@ private func renderedPixels(_ image: NSImage, scale: CGFloat) throws -> Data {
     #expect(noPct.pressureCompactText == "--%")
 }
 
-@Test @MainActor func memoryPressureModuleStylesAndHistory() throws {
+@Test @MainActor func mergedMemoryStylesMigrationAndHistory() throws {
     let suite = "local.MenuBarPulse.tests." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
-    #expect(!prefs.settings.showMemoryPressure)
+    #expect(prefs.settings.memoryStyle == .barUsageAndPressure)
     #expect(prefs.settings.usesDefaultMonitors)
 
     let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: prefs.settings)
-    #expect(defaultWidth == 196.0)
-    #expect(MonitorStatusRenderer.moduleContentWidth(.memoryPressure, settings: prefs.settings) == 28.0)
+    #expect(defaultWidth == 222.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 59.0)
 
     prefs.settings.memoryStyle = .barPressureAndBytes
     #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 36.0)
+    prefs.settings.memoryStyle = .barPercentAndPressure
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 36.0)
+    prefs.settings.memoryStyle = .barPercentAndBytes
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 33.0)
     prefs.settings.memoryStyle = .pressure
     #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 28.0)
 
-    prefs.settings.showMemoryPressure = true
-    #expect(!prefs.settings.usesDefaultMonitors)
-    prefs.save()
-    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
-    #expect(restored.settings.showMemoryPressure)
-    #expect(restored.settings.memoryStyle == .pressure)
-
-    let renderer = MonitorStatusRenderer.SlotRenderer(modules: [.memoryPressure])
-    var s = restored.settings
+    // Make sure module models keep hidden readings empty so unchanged visible tiles do not redraw.
+    var s = prefs.settings
     s.appearanceStyle = .pressureColor
-    func snap(level: Int, pct: Int?) -> MetricsSnapshot {
+    func snap(level: Int, pct: Int?, usedBytes: UInt64 = 10_737_418_240) -> MetricsSnapshot {
         MetricsSnapshot(
             cpu: .empty,
-            memory: MemorySnapshot(totalBytes: 100, appBytes: 50, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: 50, pressureLevel: level, pressurePercent: pct),
+            memory: MemorySnapshot(totalBytes: 25_769_803_776, appBytes: usedBytes, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: usedBytes, pressureLevel: level, pressurePercent: pct),
             network: .empty,
             disk: .empty,
             battery: .empty
         )
     }
+
+    s.memoryStyle = .barUsageAndPressure
+    let mergedModel = MonitorStatusRenderer.makeModuleModel(.memory, snapshot: snap(level: 2, pct: 72), settings: s)
+    #expect(mergedModel.alertTier == 1)
+    #expect(mergedModel.content == .memory(style: .barUsageAndPressure, percentText: "42%", sizeText: "10.0G", pressureText: "72%", percent: 42))
+
+    s.memoryStyle = .barPercentAndBytes
+    let compactModel = MonitorStatusRenderer.makeModuleModel(.memory, snapshot: snap(level: 1, pct: 72), settings: s)
+    #expect(compactModel.content == .memory(style: .barPercentAndBytes, percentText: "42%", sizeText: "10.0G", pressureText: "", percent: 42))
+
+    s.memoryStyle = .barPercentAndPressure
+    let pctPModel = MonitorStatusRenderer.makeModuleModel(.memory, snapshot: snap(level: 1, pct: 18), settings: s)
+    #expect(pctPModel.content == .memory(style: .barPercentAndPressure, percentText: "42%", sizeText: "P18%", pressureText: "", percent: 42))
+
+    s.memoryStyle = .barUsageAndPressure
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: [.memory])
     #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 18), settings: s, scale: 2, mixedScales: false) != nil)
     #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 18), settings: s, scale: 2, mixedScales: false) == nil)
     #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 25), settings: s, scale: 2, mixedScales: false) != nil)
 
-    restored.settings.restoreDefaultMonitors()
-    #expect(!restored.settings.showMemoryPressure)
-    #expect(restored.settings.usesDefaultMonitors)
+    // v4 -> v5 migrations
+    func makeV4Suite(_ configure: (UserDefaults) -> Void) throws -> (PreferencesStore, UserDefaults, String) {
+        let name = "local.MenuBarPulse.migrate." + UUID().uuidString
+        let ud = try #require(UserDefaults(suiteName: name))
+        ud.set(4, forKey: "mbp.prefsVersion")
+        configure(ud)
+        return (PreferencesStore(defaults: ud, hasBattery: true), ud, name)
+    }
+
+    let (m1, ud1, n1) = try makeV4Suite { ud in
+        ud.set(true, forKey: "mbp.showMemory")
+        ud.set(false, forKey: "mbp.showMemoryPressure")
+        ud.set(MemoryStyle.barPercentAndBytes.rawValue, forKey: "mbp.memoryStyle")
+    }
+    defer { ud1.removePersistentDomain(forName: n1) }
+    #expect(m1.settings.showMemory && m1.settings.memoryStyle == .barUsageAndPressure)
+    #expect(ud1.object(forKey: "mbp.showMemoryPressure") == nil)
+
+    let (m2, ud2, n2) = try makeV4Suite { ud in
+        ud.set(false, forKey: "mbp.showMemory")
+        ud.set(true, forKey: "mbp.showMemoryPressure")
+        ud.set(MemoryStyle.barPercentAndBytes.rawValue, forKey: "mbp.memoryStyle")
+    }
+    defer { ud2.removePersistentDomain(forName: n2) }
+    #expect(m2.settings.showMemory && m2.settings.memoryStyle == .pressure)
+    #expect(ud2.object(forKey: "mbp.showMemoryPressure") == nil)
+
+    let (m3, ud3, n3) = try makeV4Suite { ud in
+        ud.set(true, forKey: "mbp.showMemory")
+        ud.set(true, forKey: "mbp.showMemoryPressure")
+        ud.set(MemoryStyle.usedBytes.rawValue, forKey: "mbp.memoryStyle")
+    }
+    defer { ud3.removePersistentDomain(forName: n3) }
+    #expect(m3.settings.showMemory && m3.settings.memoryStyle == .barUsageAndPressure)
+
+    let (m4, ud4, n4) = try makeV4Suite { ud in
+        ud.set(true, forKey: "mbp.showMemory")
+        ud.set(false, forKey: "mbp.showMemoryPressure")
+        ud.set(MemoryStyle.usedBytes.rawValue, forKey: "mbp.memoryStyle")
+    }
+    defer { ud4.removePersistentDomain(forName: n4) }
+    #expect(m4.settings.showMemory && m4.settings.memoryStyle == .usedBytes)
 
     var history = MetricsHistory()
     let memMask = SampleMask(includeCPU: false, includeCPUTemp: false, includeMemory: true, includeNetwork: false, includeDiskIO: false, includeBattery: false, includeInterfaceNames: false, forceSlowSensors: false)

@@ -17,8 +17,10 @@
 "layout.split.short" = "個別";
 
 /* Preferences - Memory Style */
-"memstyle.bar_pct_bytes" = "バー + % + 容量";
+"memstyle.bar_usage_pressure" = "バー + 使用量 + 負荷%";
 "memstyle.bar_pressure_bytes" = "バー + 負荷% + 容量";
+"memstyle.bar_pct_pressure" = "バー + 使用% + 負荷%";
+"memstyle.bar_pct_bytes" = "バー + % + 容量";
 "memstyle.bar_pct" = "バー + %";
 "memstyle.pct" = "% のみ (62%)";
 "memstyle.pressure" = "負荷 % (18%)";
@@ -83,8 +85,7 @@
 "slot.tooltip.gpu" = "GPU使用率 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.gpu_temp" = "GPU温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.ssd_temp" = "SSD温度 · クリック: ダッシュボード · ⌘ドラッグ";
-"slot.tooltip.memory" = "メモリ使用量 · クリック: ダッシュボード · ⌘ドラッグ";
-"slot.tooltip.memory_pressure" = "メモリ負荷 % · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.memory" = "メモリ使用量・負荷 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.battery" = "バッテリーと電力 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.battery_temp" = "バッテリー温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "collapse.tooltip.toggle" = "左クリック: 開閉 · 右クリック: ダッシュボード";
@@ -164,7 +165,6 @@
 "settings.mod.gpu_temp" = "GPU温度";
 "settings.mod.ssd_temp" = "SSD温度";
 "settings.mod.memory" = "メモリ";
-"settings.mod.memory_pressure" = "メモリ負荷";
 "settings.mod.battery" = "バッテリー";
 "settings.mod.battery_temp" = "電池温度";
 

@@ -17,8 +17,10 @@
 "layout.split.short" = "Split";
 
 /* Preferences - Memory Style */
-"memstyle.bar_pct_bytes" = "Bar + Percent + Size";
+"memstyle.bar_usage_pressure" = "Bar + Usage + Pressure";
 "memstyle.bar_pressure_bytes" = "Bar + Pressure % + Size";
+"memstyle.bar_pct_pressure" = "Bar + Usage % + Pressure %";
+"memstyle.bar_pct_bytes" = "Bar + Percent + Size";
 "memstyle.bar_pct" = "Bar + Percent";
 "memstyle.pct" = "Percent (62%)";
 "memstyle.pressure" = "Pressure % (18%)";
@@ -83,8 +85,7 @@
 "slot.tooltip.gpu" = "GPU Usage · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.gpu_temp" = "GPU Temperature · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.ssd_temp" = "SSD Temperature · Click: Dashboard · ⌘-Drag";
-"slot.tooltip.memory" = "Memory Usage · Click: Dashboard · ⌘-Drag";
-"slot.tooltip.memory_pressure" = "Memory Pressure % · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.memory" = "Memory & Pressure · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.battery" = "Battery & Power · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.battery_temp" = "Battery Temperature · Click: Dashboard · ⌘-Drag";
 "collapse.tooltip.toggle" = "Click: Expand / Collapse Icons · Right-click: Dashboard";
@@ -164,7 +165,6 @@
 "settings.mod.gpu_temp" = "GPU Temp";
 "settings.mod.ssd_temp" = "SSD Temp";
 "settings.mod.memory" = "Memory";
-"settings.mod.memory_pressure" = "Mem Pressure";
 "settings.mod.battery" = "Battery";
 "settings.mod.battery_temp" = "Battery Temp";
 

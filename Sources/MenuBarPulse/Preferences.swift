@@ -26,8 +26,10 @@ enum BarLayoutMode: String, CaseIterable, Sendable {
 
 /// 内存指标在状态栏中的展示形式
 enum MemoryStyle: String, CaseIterable, Sendable {
-    case barPercentAndBytes
+    case barUsageAndPressure
     case barPressureAndBytes
+    case barPercentAndPressure
+    case barPercentAndBytes
     case barAndPercentage
     case percentage
     case pressure
@@ -35,8 +37,10 @@ enum MemoryStyle: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .barPercentAndBytes: return L10n.tr("memstyle.bar_pct_bytes")
+        case .barUsageAndPressure: return L10n.tr("memstyle.bar_usage_pressure")
         case .barPressureAndBytes: return L10n.tr("memstyle.bar_pressure_bytes")
+        case .barPercentAndPressure: return L10n.tr("memstyle.bar_pct_pressure")
+        case .barPercentAndBytes: return L10n.tr("memstyle.bar_pct_bytes")
         case .barAndPercentage: return L10n.tr("memstyle.bar_pct")
         case .percentage: return L10n.tr("memstyle.pct")
         case .pressure: return L10n.tr("memstyle.pressure")
@@ -157,7 +161,6 @@ struct DisplaySettings: Equatable, Sendable {
     var showSSDTemp: Bool = false
     var showBatteryTemp: Bool = false
     var showMemory: Bool
-    var showMemoryPressure: Bool = false
     var showBattery: Bool
     var memoryStyle: MemoryStyle
     var batteryStyle: BatteryStyle
@@ -176,7 +179,7 @@ struct DisplaySettings: Equatable, Sendable {
     var language: AppLanguage = .system
 
     func hasAnyMonitorVisible(hasBattery: Bool) -> Bool {
-        showNetwork || showDiskIO || showCPU || showCPUTemp || showGPU || showGPUTemp || showSSDTemp || showMemory || showMemoryPressure || ((showBattery || showBatteryTemp) && hasBattery)
+        showNetwork || showDiskIO || showCPU || showCPUTemp || showGPU || showGPUTemp || showSSDTemp || showMemory || ((showBattery || showBatteryTemp) && hasBattery)
     }
 
     var hasAnyTempVisible: Bool {
@@ -184,7 +187,7 @@ struct DisplaySettings: Equatable, Sendable {
     }
 
     var usesDefaultMonitors: Bool {
-        showNetwork && !showDiskIO && showCPU && showCPUTemp && !showGPU && !showGPUTemp && !showSSDTemp && !showBatteryTemp && showMemory && !showMemoryPressure && showBattery
+        showNetwork && !showDiskIO && showCPU && showCPUTemp && !showGPU && !showGPUTemp && !showSSDTemp && !showBatteryTemp && showMemory && showBattery
     }
 
     mutating func restoreDefaultMonitors() {
@@ -197,7 +200,6 @@ struct DisplaySettings: Equatable, Sendable {
         showSSDTemp = false
         showBatteryTemp = false
         showMemory = true
-        showMemoryPressure = false
         showBattery = true
     }
 
@@ -213,7 +215,7 @@ struct DisplaySettings: Equatable, Sendable {
 final class PreferencesStore {
     static let autoCollapseOptions: [Int] = [0, 5, 10, 30]
     static let refreshIntervalOptions: [Int] = [1, 2, 3]
-    private static let currentPrefsVersion = 4
+    private static let currentPrefsVersion = 5
 
     private enum Keys {
         static let prefsVersion = "mbp.prefsVersion"
@@ -228,7 +230,7 @@ final class PreferencesStore {
         static let showSSDTemp = "mbp.showSSDTemp"
         static let showBatteryTemp = "mbp.showBatteryTemp"
         static let showMemory = "mbp.showMemory"
-        static let showMemoryPressure = "mbp.showMemoryPressure"
+        static let legacyShowMemoryPressure = "mbp.showMemoryPressure"
         static let showBattery = "mbp.showBattery"
         static let memoryStyle = "mbp.memoryStyle"
         static let batteryStyle = "mbp.batteryStyle"
@@ -271,6 +273,18 @@ final class PreferencesStore {
         }
         if savedVersion < 4 {
             defaults.set(AppearanceStyle.pressureColor.rawValue, forKey: Keys.appearanceStyle)
+        }
+        if savedVersion < 5 {
+            let legacyShowPressure = defaults.bool(forKey: Keys.legacyShowMemoryPressure)
+            let legacyShowMemory = defaults.object(forKey: Keys.showMemory) == nil ? true : defaults.bool(forKey: Keys.showMemory)
+            let currentMem = defaults.string(forKey: Keys.memoryStyle)
+            if legacyShowPressure && !legacyShowMemory {
+                defaults.set(true, forKey: Keys.showMemory)
+                defaults.set(MemoryStyle.pressure.rawValue, forKey: Keys.memoryStyle)
+            } else if legacyShowPressure || currentMem == nil || currentMem == MemoryStyle.barPercentAndBytes.rawValue {
+                defaults.set(MemoryStyle.barUsageAndPressure.rawValue, forKey: Keys.memoryStyle)
+            }
+            defaults.removeObject(forKey: Keys.legacyShowMemoryPressure)
             defaults.set(Self.currentPrefsVersion, forKey: Keys.prefsVersion)
         }
 
@@ -283,10 +297,9 @@ final class PreferencesStore {
         let showSSDTemp = defaults.object(forKey: Keys.showSSDTemp) == nil ? false : defaults.bool(forKey: Keys.showSSDTemp)
         let showBatteryTemp = defaults.object(forKey: Keys.showBatteryTemp) == nil ? false : defaults.bool(forKey: Keys.showBatteryTemp)
         let showMemory = defaults.object(forKey: Keys.showMemory) == nil ? true : defaults.bool(forKey: Keys.showMemory)
-        let showMemoryPressure = defaults.object(forKey: Keys.showMemoryPressure) == nil ? false : defaults.bool(forKey: Keys.showMemoryPressure)
         let showBattery = defaults.object(forKey: Keys.showBattery) == nil ? true : defaults.bool(forKey: Keys.showBattery)
 
-        let memoryStyle = defaults.string(forKey: Keys.memoryStyle).flatMap(MemoryStyle.init(rawValue:)) ?? .barPercentAndBytes
+        let memoryStyle = defaults.string(forKey: Keys.memoryStyle).flatMap(MemoryStyle.init(rawValue:)) ?? .barUsageAndPressure
         let batteryStyle = defaults.string(forKey: Keys.batteryStyle).flatMap(BatteryStyle.init(rawValue:)) ?? .percentAndPower
         let barLayoutMode = defaults.string(forKey: Keys.barLayoutMode).flatMap(BarLayoutMode.init(rawValue:)) ?? .merged
         let networkScope = defaults.string(forKey: Keys.networkScope).flatMap(NetworkScope.init(rawValue:)) ?? .primary
@@ -330,7 +343,6 @@ final class PreferencesStore {
             showSSDTemp: showSSDTemp,
             showBatteryTemp: showBatteryTemp,
             showMemory: showMemory,
-            showMemoryPressure: showMemoryPressure,
             showBattery: showBattery,
             memoryStyle: memoryStyle,
             batteryStyle: batteryStyle,
@@ -362,7 +374,6 @@ final class PreferencesStore {
         defaults.set(settings.showSSDTemp, forKey: Keys.showSSDTemp)
         defaults.set(settings.showBatteryTemp, forKey: Keys.showBatteryTemp)
         defaults.set(settings.showMemory, forKey: Keys.showMemory)
-        defaults.set(settings.showMemoryPressure, forKey: Keys.showMemoryPressure)
         defaults.set(settings.showBattery, forKey: Keys.showBattery)
         defaults.set(settings.memoryStyle.rawValue, forKey: Keys.memoryStyle)
         defaults.set(settings.batteryStyle.rawValue, forKey: Keys.batteryStyle)

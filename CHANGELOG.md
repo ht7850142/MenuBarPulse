@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.6 — 2026-12-30
+
+### English
+- **Unified 3-in-1 Memory & Pressure Module**: Merged Memory Pressure into the single `Memory` menu bar module with a new default **`Bar + Usage + Pressure`** style (`59pt` tile showing vertical bar, used `%`, used `GB`, and `PR / XX%` pressure side by side) plus a compact **`Bar + Usage % + Pressure %`** option (8 styles total).
+- **Symmetrical 5×2 Settings Grid**: Removed the redundant standalone `MEM P` toggle and slot so Settings returns to a clean 5×2 module grid (`Memory` paired with `SSD Temp`).
+- **Automatic `v4 → v5` Preferences Migration**: Migrates existing `barPercentAndBytes` and legacy `mbp.showMemoryPressure` configurations seamlessly (promoting pressure-only setups to `pressure` style and removing the legacy key) while preserving other custom styles.
+
+### 简体中文
+- **内存占用与压力三合一合并**：将内存压力合并进单个「内存」模块，新增默认样式 **「进度条 + 占用 + 压力」**（`59pt`，左竖条 + 占用% / 容量 + 右 `PR / XX%` 压力并排展示），并新增 **「进度条 + 占用% + 压力%」** 样式（共 8 种可选）。
+- **恢复 5×2 对称设置网格**：移除多余的独立「内存压力 (`MEM P`)」开关与状态栏槽位，设置页恢复对称 5×2 模块网格（「内存」与「硬盘温度」同行）。
+- **自动 `v4 → v5` 配置迁移**：无感迁移旧版 `barPercentAndBytes` 与 `mbp.showMemoryPressure` 配置（仅开启压力的用户自动切至纯压力样式并清理旧键），保留其余自定义样式。
+
+---
+
 ## v1.3.5 — 2026-12-30
 
 ### English

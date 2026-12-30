@@ -780,7 +780,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         monitorSwitches["gpuTemp"]?.state = s.showGPUTemp ? .on : .off
         monitorSwitches["ssdTemp"]?.state = s.showSSDTemp ? .on : .off
         monitorSwitches["memory"]?.state = s.showMemory ? .on : .off
-        monitorSwitches["memoryPressure"]?.state = s.showMemoryPressure ? .on : .off
         monitorSwitches["battery"]?.state = s.showBattery ? .on : .off
         monitorSwitches["battery"]?.isEnabled = hasBattery
         monitorSwitches["batteryTemp"]?.state = s.showBatteryTemp ? .on : .off
@@ -1371,34 +1370,19 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         restoreDefaultsButton = restoreBtn
         let modHeader = makeRow([modTitle, makeSpacer(), restoreBtn], spacing: 4)
 
-        let pairs: [(String, String, String?, String?)] = [
+        let pairs: [(String, String, String, String)] = [
             (L10n.tr("settings.mod.network"), "network", L10n.tr("settings.mod.disk"), "disk"),
             (L10n.tr("settings.mod.cpu"), "cpu", L10n.tr("settings.mod.cpu_temp"), "cpuTemp"),
             (L10n.tr("settings.mod.gpu"), "gpu", L10n.tr("settings.mod.gpu_temp"), "gpuTemp"),
-            (L10n.tr("settings.mod.memory"), "memory", L10n.tr("settings.mod.memory_pressure"), "memoryPressure"),
-            (L10n.tr("settings.mod.battery"), "battery", L10n.tr("settings.mod.battery_temp"), "batteryTemp"),
-            (L10n.tr("settings.mod.ssd_temp"), "ssdTemp", nil, nil)
+            (L10n.tr("settings.mod.memory"), "memory", L10n.tr("settings.mod.ssd_temp"), "ssdTemp"),
+            (L10n.tr("settings.mod.battery"), "battery", L10n.tr("settings.mod.battery_temp"), "batteryTemp")
         ]
         var modRows: [NSView] = [modHeader]
         for (t1, k1, t2, k2) in pairs {
             let s1 = makeSwitchRow(t1, key: k1)
-            let s2: NSView
-            let midSep: NSView
-            if let t2, let k2 {
-                s2 = makeSwitchRow(t2, key: k2)
-                let sep = HairlineView(axis: .vertical)
-                sep.heightAnchor.constraint(equalToConstant: 14).isActive = true
-                midSep = sep
-            } else {
-                let placeholder = NSView()
-                placeholder.translatesAutoresizingMaskIntoConstraints = false
-                s2 = placeholder
-                let spacer = NSView()
-                spacer.translatesAutoresizingMaskIntoConstraints = false
-                spacer.widthAnchor.constraint(equalToConstant: 0.75).isActive = true
-                spacer.heightAnchor.constraint(equalToConstant: 14).isActive = true
-                midSep = spacer
-            }
+            let s2 = makeSwitchRow(t2, key: k2)
+            let midSep = HairlineView(axis: .vertical)
+            midSep.heightAnchor.constraint(equalToConstant: 14).isActive = true
             let r = NSStackView(views: [s1, midSep, s2])
             r.orientation = .horizontal
             r.alignment = .centerY
@@ -1719,7 +1703,6 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         case "gpuTemp": preferences.settings.showGPUTemp = enabled
         case "ssdTemp": preferences.settings.showSSDTemp = enabled
         case "memory": preferences.settings.showMemory = enabled
-        case "memoryPressure": preferences.settings.showMemoryPressure = enabled
         case "battery": preferences.settings.showBattery = enabled
         case "batteryTemp": preferences.settings.showBatteryTemp = enabled
         default: return

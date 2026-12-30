@@ -58,7 +58,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 | **Idle Memory (`footprint`)** | `~15 MB` idle (`~47 MB` after opening popover glass & charts) |
 | **Idle CPU Usage** | `0.0% – 0.7%` (pauses to `0%` on sleep / lock / display off) |
 | **Memory Leaks (`leaks`)** | `0 leaks for 0 total leaked bytes` |
-| **Default Menu Bar Width** | `196.0 pt` (Network + `CPU` + `CPU T` + Memory + Battery & Watts) |
+| **Default Menu Bar Width** | `222.0 pt` (Network + `CPU` + `CPU T` + 3-in-1 Memory & Pressure + Battery & Watts; compact `196.0 pt` style available) |
 | **Permissions Required** | **None** (zero Accessibility, Screen Recording, or network access) |
 | **Third-Party Dependencies** | **Zero** |
 
@@ -69,7 +69,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 ### 1. Compact Menu Bar Monitor (Always Visible)
 - **Network Speed** — Real-time `↑ / ↓` throughput with `< 512 B/s` idle noise floor (prevents pointless redraws). Filter to **primary default-route interface** (with graceful fallback when routed through VPN `utun*`) or **all physical interfaces**.
 - **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile (capped at 6 evenly spaced sensors, throttled every 4s).
-- **Memory** — Activity Monitor formula (`App + Wired + Compressed`) with **vertical pill bar + `%` + `GB`** (4 display styles available).
+- **Memory & Pressure** — Activity Monitor formula (`App + Wired + Compressed`) merged with macOS kernel pressure (`100 - kern.memorystatus_level`, shown as `PR / XX%`) in one default **Bar + Usage + Pressure** tile (8 display styles available, including compact `Bar + Pressure % + Size`, `Bar + Usage % + Pressure %`, and `Bar + Percent + Size`).
 - **Battery & Live SMC Wattage** — Inner percentage inside a crisp battery silhouette + charging bolt + **2s real-time `AppleSMC` wattage** (`Hold` on macOS 80% charge limit / `Full` when charged / `-W` discharging / `+W` charging).
 - **Optional Modules (5×2 Settings Grid)** — Toggle **Disk I/O** (`R / W`), **GPU Usage** (`GPU`), **GPU Temp** (`GPU T`), **SSD Temp** (`SSD`), and **Battery Temp** (`BAT T`), all off by default.
 - **High-Load Color Alerts (Normal = Clean Monochrome)** — Stays crisp monochrome during normal use and tints metric text/bars automatically when load rises:
@@ -100,7 +100,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 - **Overview Tab**:
   - **60-sample CoreGraphics sparklines** for CPU, GPU, memory, and network traffic. Hover to see each value and its age based on the actual sample time, including after a refresh interval change or a screen lock.
   - **Per-core CPU bars** with hover tooltip (`Core N: X%`) and chip topology subtitle (e.g., `Apple M5 · 10 cores (4P+6E)`).
-  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (e.g., `Normal 18%` / `Warn` / `High`, matching `100 - kern.memorystatus_level`), with a dual-curve pressure line on the Memory sparkline and optional `MEM P` menu bar module.
+  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (e.g., `Normal 18%` / `Warn` / `High`, matching `100 - kern.memorystatus_level`), with a dual-curve pressure line on the Memory sparkline and merged directly into the menu bar Memory tile.
   - **Primary NIC & Click-to-Copy LAN IPv4**, plus Disk I/O rates and session totals.
   - **Battery Health %**, live whole-machine power (`PSTR`), adapter wattage, cycle count, and time remaining.
   - **Top 3 Processes** loads on demand and caches complete results for 15 seconds. It uses **`/usr/bin/footprint`** to verify memory use across processes. Timeouts and failed checks show “Partial results” or “No data.” Click Refresh to retry or select a row to focus the app.

@@ -339,7 +339,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return SampleMask(
             includeCPU: s.showCPU,
             includeCPUTemp: s.showCPUTemp,
-            includeMemory: s.showMemory || s.showMemoryPressure,
+            includeMemory: s.showMemory,
             includeNetwork: s.showNetwork,
             includeDiskIO: s.showDiskIO,
             includeBattery: s.showBattery && hasBuiltInBattery,

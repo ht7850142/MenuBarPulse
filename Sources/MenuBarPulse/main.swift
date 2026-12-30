@@ -111,6 +111,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             tempC: Double? = live.cpu.temperatureCelsius,
             memPct: Double = live.memory.usedRatio,
             pressureLevel: Int = 1,
+            pressurePercent: Int? = live.memory.pressurePercent,
             memBytes: UInt64 = live.memory.usedBytes,
             up: Double = live.network.uploadBytesPerSec,
             down: Double = live.network.downloadBytesPerSec,
@@ -138,7 +139,8 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
                 compressedBytes: live.memory.compressedBytes,
                 cachedBytes: live.memory.cachedBytes,
                 usedBytes: memBytes,
-                pressureLevel: pressureLevel
+                pressureLevel: pressureLevel,
+                pressurePercent: pressurePercent
             )
             let netSnap = NetworkSnapshot(
                 uploadBytesPerSec: up,
@@ -166,6 +168,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             cpuPct: 1.0,
             tempC: 100.0,
             memPct: 0.99,
+            pressurePercent: 100,
             memBytes: UInt64(99.9 * 1_073_741_824.0),
             up: 99.9 * 1024.0 * 1024.0,
             down: 99.9 * 1024.0 * 1024.0,
@@ -177,9 +180,9 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
 
         let scenarios: [(MetricsSnapshot, AppearanceStyle, String)] = [
             (live, .pressureColor, "live"),
-            (makeSnap(cpuPct: 0.62, tempC: 68.0, memPct: 0.70, pressureLevel: 2, batPct: 25, watts: -7.8, charging: false, external: false), .pressureColor, "yellow-25%"),
+            (makeSnap(cpuPct: 0.62, tempC: 68.0, memPct: 0.70, pressureLevel: 2, pressurePercent: 72, batPct: 25, watts: -7.8, charging: false, external: false), .pressureColor, "yellow-25%"),
             (makeSnap(cpuPct: 0.82, tempC: 84.0, memPct: 0.80, batPct: 15, watts: -12.4, charging: false, external: false), .pressureColor, "orange-15%"),
-            (makeSnap(cpuPct: 0.95, tempC: 94.0, memPct: 0.92, pressureLevel: 4, batPct: 8, watts: -16.2, charging: false, external: false), .pressureColor, "red-8%"),
+            (makeSnap(cpuPct: 0.95, tempC: 94.0, memPct: 0.92, pressureLevel: 4, pressurePercent: 89, batPct: 8, watts: -16.2, charging: false, external: false), .pressureColor, "red-8%"),
             (makeSnap(batPct: 62, watts: 38.2, charging: true, external: true), .pressureColor, "chg62%"),
             (stressSnap, .pressureColor, "stress")
         ]
@@ -239,9 +242,9 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             }
         }
 
-        let mergedW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
-        let mergedWithDiskW = MonitorStatusRenderer.slotWidth(modules: [.network, .disk, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
-        let mergedWithGPUW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .gpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barPercentAndBytes, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barUsageAndPressure, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithDiskW = MonitorStatusRenderer.slotWidth(modules: [.network, .disk, .cpu, .cpuTemp, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barUsageAndPressure, batStyle: .percentAndPower, appearanceStyle: .monochrome))
+        let mergedWithGPUW = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .gpu, .memory, .battery], settings: makeBaseSettings(layout: .merged, memStyle: .barUsageAndPressure, batStyle: .percentAndPower, appearanceStyle: .monochrome))
         print(String(format: "merged(default)=%.1fpt merged(+disk)=%.1fpt merged(+gpu)=%.1fpt", mergedW, mergedWithDiskW, mergedWithGPUW))
 
         for (dark, gpuPct, style, label) in [(false, 0.24, AppearanceStyle.monochrome, "all-temps-light"), (true, 0.86, AppearanceStyle.pressureColor, "all-temps-alert")] {
@@ -336,13 +339,19 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             ))
         }
 
-        // Memory pressure % menu bar module + barPressureAndBytes style verification
-        for (dark, level, pct, label) in [(false, 1, 18, "mem-p-normal"), (true, 2, 72, "mem-p-warn"), (true, 4, 89, "mem-p-crit")] {
-            var s = makeBaseSettings(layout: .merged, memStyle: .barPressureAndBytes, batStyle: .percentAndPower, appearanceStyle: .pressureColor)
-            s.showMemoryPressure = true
+        // Merged 3-in-1 barUsageAndPressure + barPercentAndPressure verification
+        for (dark, style, level, pct, usedPct, usedBytes, label) in [
+            (false, MemoryStyle.barUsageAndPressure, 1, 18, 43, UInt64(10.3 * 1_073_741_824.0), "mem-3in1-normal"),
+            (true, MemoryStyle.barUsageAndPressure, 2, 72, 70, UInt64(16.8 * 1_073_741_824.0), "mem-3in1-warn"),
+            (true, MemoryStyle.barUsageAndPressure, 4, 89, 92, UInt64(22.1 * 1_073_741_824.0), "mem-3in1-crit"),
+            (true, MemoryStyle.barUsageAndPressure, 4, 100, 99, UInt64(99.9 * 1_073_741_824.0), "mem-3in1-stress"),
+            (false, MemoryStyle.barPercentAndPressure, 1, 18, 43, UInt64(10.3 * 1_073_741_824.0), "mem-pct-p-normal")
+        ] {
+            let s = makeBaseSettings(layout: .merged, memStyle: style, batStyle: .percentAndPower, appearanceStyle: .pressureColor)
+            let totalBytes = max(usedBytes, UInt64(Double(usedBytes) / (Double(usedPct) / 100.0)))
             let snap = MetricsSnapshot(
                 cpu: live.cpu,
-                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 9_000_000_000, wiredBytes: 3_000_000_000, compressedBytes: 2_200_000_000, cachedBytes: 4_000_000_000, usedBytes: 14_200_000_000, pressureLevel: level, pressurePercent: pct),
+                memory: MemorySnapshot(totalBytes: totalBytes, appBytes: usedBytes, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: usedBytes, pressureLevel: level, pressurePercent: pct),
                 network: live.network,
                 disk: live.disk,
                 battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70),

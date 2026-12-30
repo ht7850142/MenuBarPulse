@@ -17,8 +17,10 @@
 "layout.split.short" = "独立";
 
 /* Preferences - Memory Style */
-"memstyle.bar_pct_bytes" = "进度条 + 百分比 + 大小";
+"memstyle.bar_usage_pressure" = "进度条 + 占用 + 压力";
 "memstyle.bar_pressure_bytes" = "进度条 + 压力% + 大小";
+"memstyle.bar_pct_pressure" = "进度条 + 占用% + 压力%";
+"memstyle.bar_pct_bytes" = "进度条 + 百分比 + 大小";
 "memstyle.bar_pct" = "进度条 + 百分比";
 "memstyle.pct" = "百分比 (62%)";
 "memstyle.pressure" = "压力百分比 (18%)";
@@ -83,8 +85,7 @@
 "slot.tooltip.gpu" = "GPU 占用 · 点击仪表盘 · ⌘ 拖动";
 "slot.tooltip.gpu_temp" = "GPU 温度 · 点击仪表盘 · ⌘ 拖动";
 "slot.tooltip.ssd_temp" = "硬盘温度 · 点击仪表盘 · ⌘ 拖动";
-"slot.tooltip.memory" = "内存占用 · 点击仪表盘 · ⌘ 拖动";
-"slot.tooltip.memory_pressure" = "内存压力 · 点击仪表盘 · ⌘ 拖动";
+"slot.tooltip.memory" = "内存占用与压力 · 点击仪表盘 · ⌘ 拖动";
 "slot.tooltip.battery" = "电池与供电 · 点击仪表盘 · ⌘ 拖动";
 "slot.tooltip.battery_temp" = "电池温度 · 点击仪表盘 · ⌘ 拖动";
 "collapse.tooltip.toggle" = "左键展开/收起状态栏图标 · 右键打开仪表盘";
@@ -163,8 +164,7 @@
 "settings.mod.gpu" = "GPU 占用";
 "settings.mod.gpu_temp" = "GPU 温度";
 "settings.mod.ssd_temp" = "硬盘温度";
-"settings.mod.memory" = "内存占用";
-"settings.mod.memory_pressure" = "内存压力";
+"settings.mod.memory" = "内存";
 "settings.mod.battery" = "电池状态";
 "settings.mod.battery_temp" = "电池温度";
 
