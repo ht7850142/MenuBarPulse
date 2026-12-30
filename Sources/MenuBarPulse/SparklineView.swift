@@ -44,6 +44,12 @@ final class SparklineView: NSView {
         return true
     }
 
+    func setSecondaryColor(_ color: NSColor?) {
+        guard secondaryColor != color else { return }
+        secondaryColor = color
+        needsDisplay = true
+    }
+
     func update(primary: [MetricPoint], secondary: [MetricPoint] = []) {
         // 数值不变时也要保存新时间。没有悬停提示时才可跳过重绘。
         let redraw = hoveredIndex != nil
@@ -207,7 +213,8 @@ final class SparklineView: NSView {
         var sVal: Double?
         if let secondaryColor, !secondaryValues.isEmpty {
             let sOffset = secondaryValues.count - count + index
-            if secondaryValues.indices.contains(sOffset) {
+            if secondaryValues.indices.contains(sOffset),
+               abs(secondaryValues[sOffset].uptime - point.uptime) < 0.01 {
                 let sv = secondaryValues[sOffset].value
                 sVal = sv
                 let sNorm = CGFloat(min(max(sv / maxValue, 0), 1))

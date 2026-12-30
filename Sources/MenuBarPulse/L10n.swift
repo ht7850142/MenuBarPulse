@@ -49,7 +49,7 @@ enum L10n {
         if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !ver.isEmpty {
             return ver
         }
-        return "1.3.4"
+        return "1.3.5"
     }
 
     static func resolveSystemCode(preferredLanguages: [String] = Locale.preferredLanguages) -> String {

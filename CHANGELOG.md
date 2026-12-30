@@ -1,5 +1,21 @@
 # Changelog / 更新日志
 
+## v1.3.5 — 2026-12-30
+
+### English
+- **Memory Pressure Percentage (`100 - kern.memorystatus_level`)**: Reads macOS kernel free-level percentage alongside `kern.memorystatus_vm_pressure_level` (throttled every 4s) to display exact Memory Pressure % matching `memory_pressure -Q` / Activity Monitor.
+- **Popover Badge & Dual-Curve Memory Sparkline**: The Memory pressure pill now shows e.g. `Normal 18%` with monospaced digits and a free-margin tooltip; the 60-point Memory sparkline plots pressure % as a secondary status-tinted curve with uptime-aligned hover scrub.
+- **New Menu Bar Options**: Added `Bar + Pressure % + Size` and `Pressure %` memory styles plus an optional standalone **`MEM P` (`Mem Pressure`)** toggle module (off by default to preserve the `196pt` width).
+- **Redraw Optimization**: Skips redundant `NSTextField` updates on unchanged popover values and stabilizes pill badge width with monospaced digits.
+
+### 简体中文
+- **新增内存压力百分比**：复用现有 4 秒节流窗口读取内核 `kern.memorystatus_level`，按 `100 - 可用余量%` 计算内存压力百分比（与 `memory_pressure -Q` 及活动监视器口径一致）。
+- **概览徽章与双曲线历史图**：内存压力徽章现显示如「正常 18%」（等宽数字不抖动，悬停显示可用余量）；60 点内存折线图新增按压力等级着色的压力曲线，悬停同时读出已用%与压力%。
+- **新增状态栏样式与独立模块**：内存样式新增「进度条 + 压力% + 大小」与「压力百分比」，并新增可选独立模块 **「内存压力 (`MEM P`)」**（默认关闭，保持 `196pt` 宽度）。
+- **界面重绘精简**：面板文本未变化时跳过赋值，避免每秒无效重排。
+
+---
+
 ## v1.3.4 — 2026-12-21
 
 ### English

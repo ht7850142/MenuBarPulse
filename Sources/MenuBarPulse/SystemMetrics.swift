@@ -162,6 +162,7 @@ struct MemorySnapshot: Sendable {
     let swapUsedBytes: UInt64
     let swapTotalBytes: UInt64
     let pressureLevel: Int
+    let pressurePercent: Int?
 
     init(
         totalBytes: UInt64,
@@ -172,7 +173,8 @@ struct MemorySnapshot: Sendable {
         usedBytes: UInt64,
         swapUsedBytes: UInt64 = 0,
         swapTotalBytes: UInt64 = 0,
-        pressureLevel: Int = 1
+        pressureLevel: Int = 1,
+        pressurePercent: Int? = nil
     ) {
         self.totalBytes = totalBytes
         self.appBytes = appBytes
@@ -183,6 +185,7 @@ struct MemorySnapshot: Sendable {
         self.swapUsedBytes = swapUsedBytes
         self.swapTotalBytes = swapTotalBytes
         self.pressureLevel = pressureLevel
+        self.pressurePercent = pressurePercent
     }
 
     // kern.memorystatus_vm_pressure_level 返回用户态的 Dispatch 压力标志。
@@ -204,6 +207,23 @@ struct MemorySnapshot: Sendable {
         }
     }
 
+    var pressureBadgeText: String {
+        switch (pressureLevel, pressurePercent) {
+        case (1, let pct?), (2, let pct?), (4, let pct?):
+            return "\(pressureLabel) \(pct)%"
+        case (1, nil), (2, nil), (4, nil):
+            return pressureLabel
+        case (_, let pct?):
+            return "\(pct)%"
+        default:
+            return "—"
+        }
+    }
+
+    var pressureCompactText: String {
+        pressurePercent.map { "\($0)%" } ?? "--%"
+    }
+
     var usedRatio: Double {
         guard totalBytes > 0 else { return 0 }
         return min(max(Double(usedBytes) / Double(totalBytes), 0), 1)
@@ -222,7 +242,8 @@ struct MemorySnapshot: Sendable {
         usedBytes: 0,
         swapUsedBytes: 0,
         swapTotalBytes: 0,
-        pressureLevel: 0
+        pressureLevel: 0,
+        pressurePercent: nil
     )
 }
 
@@ -1039,6 +1060,7 @@ final class SystemMetricsSampler {
     private var lastBatteryThermal: Double?
     private var lastBatteryThermalUptime: TimeInterval?
     private var lastPressureLevel: Int = 0
+    private var lastPressurePercent: Int?
     private var lastPressureUptime: TimeInterval?
 
     private var networkCounters = DeviceCounters()
@@ -1427,6 +1449,12 @@ final class SystemMetricsSampler {
         )
     }
 
+    /// 将内核 `kern.memorystatus_level`（系统可用内存余量百分比 0...100）转换为内存压力百分比（0...100）。
+    static func computeMemoryPressurePercent(freeLevelPercent: Int) -> Int? {
+        guard (0...100).contains(freeLevelPercent) else { return nil }
+        return 100 - freeLevelPercent
+    }
+
     func sampleMemory(includeDetails: Bool = false, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> MemorySnapshot {
         guard pageSizeBytes > 0 else { return .empty }
 
@@ -1473,6 +1501,13 @@ final class SystemMetricsSampler {
             } else {
                 lastPressureLevel = 0
             }
+            var rawFreeLevel: Int32 = -1
+            var freeSize = MemoryLayout<Int32>.size
+            if sysctlbyname("kern.memorystatus_level", &rawFreeLevel, &freeSize, nil, 0) == 0 {
+                lastPressurePercent = Self.computeMemoryPressurePercent(freeLevelPercent: Int(rawFreeLevel))
+            } else {
+                lastPressurePercent = nil
+            }
             lastPressureUptime = now
         }
 
@@ -1485,7 +1520,8 @@ final class SystemMetricsSampler {
             usedBytes: min(usedBytes, totalPhysicalMemory),
             swapUsedBytes: swapUsed,
             swapTotalBytes: swapTotal,
-            pressureLevel: lastPressureLevel
+            pressureLevel: lastPressureLevel,
+            pressurePercent: lastPressurePercent
         )
     }
 

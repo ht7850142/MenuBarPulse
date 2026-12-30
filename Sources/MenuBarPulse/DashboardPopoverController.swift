@@ -59,7 +59,7 @@ private final class PillBadgeView: NSView {
 
     override var intrinsicContentSize: NSSize {
         let fontSize: CGFloat = L10n.isCJKActive ? 8.5 : 9.0
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: fontSize, weight: .semibold)]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)]
         let size = (text as NSString).size(withAttributes: attrs)
         return NSSize(width: ceil(size.width) + 10, height: 13.5)
     }
@@ -90,7 +90,7 @@ private final class PillBadgeView: NSView {
 
         let fontSize: CGFloat = L10n.isCJKActive ? 8.5 : 9.0
         let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
+            .font: NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold),
             .foregroundColor: tint
         ]
         let str = text as NSString
@@ -572,9 +572,9 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
 
         // 1. CPU & GPU
         let cpu = snapshot.cpu
-        cpuPercentLabel?.stringValue = "\(cpu.totalPercentageInt)%"
+        setText(cpuPercentLabel, "\(cpu.totalPercentageInt)%")
         cpuPercentLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.cpuUsage.tier(for: cpu.totalRatio), fallback: .labelColor)
-        cpuTempLabel?.stringValue = MetricsFormatter.formatDetailedTemp(cpu.temperatureCelsius, unit: tempUnit)
+        setText(cpuTempLabel, MetricsFormatter.formatDetailedTemp(cpu.temperatureCelsius, unit: tempUnit))
         cpuTempLabel?.textColor = MonitorStatusRenderer.accentColor(
             for: AlertThresholds.cpuTemperature.tier(for: cpu.temperatureCelsius), fallback: .secondaryLabelColor
         )
@@ -583,7 +583,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         } else {
             cpuTempLabel?.toolTip = nil
         }
-        cpuSplitLabel?.stringValue = L10n.fmt("cpu.split", cpu.userPercentageInt, cpu.systemPercentageInt)
+        setText(cpuSplitLabel, L10n.fmt("cpu.split", cpu.userPercentageInt, cpu.systemPercentageInt))
         cpuSparkline?.update(primary: history.cpu.orderedValues)
         coreBarsView?.update(ratios: cpu.perCoreRatios)
 
@@ -592,21 +592,21 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         gpuSectionView?.isHidden = !showGPURow
         if showGPURow {
             let gpu = snapshot.gpu
-            gpuPercentLabel?.stringValue = gpu.isAvailable ? "\(gpu.utilizationPercentageInt)%" : "--%"
+            setText(gpuPercentLabel, gpu.isAvailable ? "\(gpu.utilizationPercentageInt)%" : "--%")
             gpuPercentLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.gpuUsage.tier(for: gpu.utilizationRatio), fallback: .labelColor)
             if let gTemp = gpu.temperatureCelsius {
-                gpuTempLabel?.stringValue = MetricsFormatter.formatCompactTemp(gTemp, unit: tempUnit)
+                setText(gpuTempLabel, MetricsFormatter.formatCompactTemp(gTemp, unit: tempUnit))
                 gpuTempLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.gpuTemperature.tier(for: gTemp), fallback: .secondaryLabelColor)
                 gpuTempLabel?.isHidden = false
             } else {
                 gpuTempLabel?.isHidden = true
             }
             if let mem = gpu.inUseMemoryBytes, mem > 0 {
-                gpuMemLabel?.stringValue = L10n.fmt("gpu.mem", MetricsFormatter.formatCompactGB(mem))
+                setText(gpuMemLabel, L10n.fmt("gpu.mem", MetricsFormatter.formatCompactGB(mem)))
             } else if gpu.isAvailable {
-                gpuMemLabel?.stringValue = L10n.fmt("gpu.render", Int((gpu.rendererRatio * 100).rounded()))
+                setText(gpuMemLabel, L10n.fmt("gpu.render", Int((gpu.rendererRatio * 100).rounded())))
             } else {
-                gpuMemLabel?.stringValue = L10n.tr("gpu.unavailable")
+                setText(gpuMemLabel, L10n.tr("gpu.unavailable"))
             }
             gpuSparkline?.update(primary: history.gpu.orderedValues)
         }
@@ -617,13 +617,16 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             for: mem.pressureAlertTier,
             fallback: mem.pressureLevel == 1 ? .systemGreen : .secondaryLabelColor
         )
-        memPressureBadge?.configure(text: mem.pressureLabel, tint: pressureColor)
-        memSummaryLabel?.stringValue = String(
+        memPressureBadge?.configure(text: mem.pressureBadgeText, tint: pressureColor)
+        memPressureBadge?.toolTip = mem.pressurePercent.map {
+            L10n.fmt("mem.pressure.tooltip", $0, 100 - $0)
+        }
+        setText(memSummaryLabel, String(
             format: "%@ / %@ (%d%%)",
             MetricsFormatter.formatCompactGB(mem.usedBytes),
             MetricsFormatter.formatCompactGB(mem.totalBytes),
             mem.usedPercentageInt
-        )
+        ))
         memSummaryLabel?.textColor = MonitorStatusRenderer.accentColor(for: mem.pressureAlertTier, fallback: .labelColor)
         let total = max(1.0, Double(mem.totalBytes))
         memBarView?.update(
@@ -631,54 +634,58 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             wiredRatio: Double(mem.wiredBytes) / total,
             compressedRatio: Double(mem.compressedBytes) / total
         )
-        memBreakdownLabel?.stringValue = L10n.fmt(
+        setText(memBreakdownLabel, L10n.fmt(
             "mem.breakdown",
             MetricsFormatter.formatCompactGB(mem.appBytes),
             MetricsFormatter.formatCompactGB(mem.wiredBytes),
             MetricsFormatter.formatCompactGB(mem.compressedBytes)
-        )
+        ))
         let swapText = MetricsFormatter.formatCompactSwap(mem.swapUsedBytes, totalBytes: mem.swapTotalBytes)
-        memSwapLabel?.stringValue = L10n.fmt("mem.swap", swapText)
-        memSparkline?.update(primary: history.memory.orderedValues)
+        setText(memSwapLabel, L10n.fmt("mem.swap", swapText))
+        memSparkline?.setSecondaryColor(pressureColor)
+        memSparkline?.update(
+            primary: history.memory.orderedValues,
+            secondary: history.memoryPressure.orderedValues
+        )
 
         // 3. Network & Disk
         let net = snapshot.network
         if s.networkScope == .primary, let primary = net.primaryInterface {
-            netInterfaceBadge?.stringValue = L10n.fmt("net.primary_badge", primary)
+            setText(netInterfaceBadge, L10n.fmt("net.primary_badge", primary))
         } else if !net.activeInterfaces.isEmpty {
-            netInterfaceBadge?.stringValue = net.activeInterfaces.prefix(2).joined(separator: ", ")
+            setText(netInterfaceBadge, net.activeInterfaces.prefix(2).joined(separator: ", "))
         } else {
-            netInterfaceBadge?.stringValue = L10n.tr("net.no_conn")
+            setText(netInterfaceBadge, L10n.tr("net.no_conn"))
         }
         cachedIPAddress = net.localIPv4
         if !showingCopiedIP {
             if let ip = net.localIPv4 {
-                netIPButton?.title = ip
+                if netIPButton?.title != ip { netIPButton?.title = ip }
                 netIPButton?.isEnabled = true
                 netIPButton?.isHidden = false
             } else {
                 netIPButton?.isHidden = true
             }
         }
-        netDownLabel?.stringValue = "↓ \(MetricsFormatter.formatDetailedSpeed(net.downloadBytesPerSec, unit: speedUnit))"
-        netUpLabel?.stringValue = "↑ \(MetricsFormatter.formatDetailedSpeed(net.uploadBytesPerSec, unit: speedUnit))"
-        netTotalLabel?.stringValue = "↓\(MetricsFormatter.formatTotalBytes(net.sessionDownloadBytes)) ↑\(MetricsFormatter.formatTotalBytes(net.sessionUploadBytes))"
+        setText(netDownLabel, "↓ \(MetricsFormatter.formatDetailedSpeed(net.downloadBytesPerSec, unit: speedUnit))")
+        setText(netUpLabel, "↑ \(MetricsFormatter.formatDetailedSpeed(net.uploadBytesPerSec, unit: speedUnit))")
+        setText(netTotalLabel, "↓\(MetricsFormatter.formatTotalBytes(net.sessionDownloadBytes)) ↑\(MetricsFormatter.formatTotalBytes(net.sessionUploadBytes))")
         netSparkline?.update(primary: history.netDown.orderedValues, secondary: history.netUp.orderedValues)
 
         let disk = snapshot.disk
         if let dTemp = disk.temperatureCelsius {
-            diskTempLabel?.stringValue = MetricsFormatter.formatCompactTemp(dTemp, unit: tempUnit)
+            setText(diskTempLabel, MetricsFormatter.formatCompactTemp(dTemp, unit: tempUnit))
             diskTempLabel?.textColor = MonitorStatusRenderer.accentColor(for: AlertThresholds.ssdTemperature.tier(for: dTemp), fallback: .secondaryLabelColor)
             diskTempLabel?.isHidden = false
         } else {
             diskTempLabel?.isHidden = true
         }
-        diskDetailLabel?.stringValue = L10n.fmt(
+        setText(diskDetailLabel, L10n.fmt(
             "disk.rw",
             MetricsFormatter.formatCompactSpeed(disk.readBytesPerSec, unit: .bytes),
             MetricsFormatter.formatCompactSpeed(disk.writeBytesPerSec, unit: .bytes)
-        )
-        diskTotalLabel?.stringValue = "\(MetricsFormatter.formatTotalBytes(disk.sessionReadBytes)) / \(MetricsFormatter.formatTotalBytes(disk.sessionWriteBytes))"
+        ))
+        setText(diskTotalLabel, "\(MetricsFormatter.formatTotalBytes(disk.sessionReadBytes)) / \(MetricsFormatter.formatTotalBytes(disk.sessionWriteBytes))")
 
         // 4. Battery
         let bat = snapshot.battery
@@ -688,10 +695,10 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
                 lastBatteryIconName = "powerplug"
             }
             batteryIconView?.contentTintColor = .secondaryLabelColor
-            batteryTitleLabel?.stringValue = L10n.tr("bat.none.title")
-            batteryWattsLabel?.stringValue = "AC"
+            setText(batteryTitleLabel, L10n.tr("bat.none.title"))
+            setText(batteryWattsLabel, "AC")
             batteryWattsLabel?.textColor = .secondaryLabelColor
-            batteryDetailLabel?.stringValue = L10n.tr("bat.none.detail")
+            setText(batteryDetailLabel, L10n.tr("bat.none.detail"))
         } else {
             let stateText: String
             let iconName: String
@@ -722,8 +729,8 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
                 lastBatteryIconName = iconName
             }
             batteryIconView?.contentTintColor = iconColor
-            batteryTitleLabel?.stringValue = "\(bat.capacityPercent)% · \(stateText)"
-            batteryWattsLabel?.stringValue = MetricsFormatter.formatCompactWatts(bat)
+            setText(batteryTitleLabel, "\(bat.capacityPercent)% · \(stateText)")
+            setText(batteryWattsLabel, MetricsFormatter.formatCompactWatts(bat))
             if bat.isCharging {
                 batteryWattsLabel?.textColor = .systemGreen
                 batteryTitleLabel?.textColor = .labelColor
@@ -752,7 +759,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             } else if bat.externalConnected && bat.adapterWatts > 0 {
                 parts.append(L10n.fmt("bat.adapter", bat.adapterWatts))
             }
-            batteryDetailLabel?.stringValue = parts.joined(separator: " · ")
+            setText(batteryDetailLabel, parts.joined(separator: " · "))
         }
 
         updateRankingStatus()
@@ -773,6 +780,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         monitorSwitches["gpuTemp"]?.state = s.showGPUTemp ? .on : .off
         monitorSwitches["ssdTemp"]?.state = s.showSSDTemp ? .on : .off
         monitorSwitches["memory"]?.state = s.showMemory ? .on : .off
+        monitorSwitches["memoryPressure"]?.state = s.showMemoryPressure ? .on : .off
         monitorSwitches["battery"]?.state = s.showBattery ? .on : .off
         monitorSwitches["battery"]?.isEnabled = hasBattery
         monitorSwitches["batteryTemp"]?.state = s.showBatteryTemp ? .on : .off
@@ -1153,10 +1161,15 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         memSwapLabel = swap
         let detailRow = makeRow([breakdown, makeSpacer(), swap], spacing: 8)
 
-        let spark = SparklineView(primaryColor: .systemPurple, fixedMax: 1.0, capacity: 60, showGridline: false)
-        spark.hoverFormatter = { val, _, ago in
+        let spark = SparklineView(primaryColor: .systemPurple, secondaryColor: .systemGreen, fixedMax: 1.0, capacity: 60, showGridline: false)
+        spark.hoverFormatter = { val, pressureVal, ago in
             let time = ago == 0 ? L10n.tr("spark.ago_now") : L10n.fmt("spark.ago_sec", ago)
-            return "\(Int((val * 100).rounded()))% · \(time)"
+            let usedPct = Int((val * 100).rounded())
+            if let pressureVal {
+                let pressPct = Int((pressureVal * 100).rounded())
+                return L10n.fmt("mem.spark.hover_pressure", usedPct, pressPct, time)
+            }
+            return "\(usedPct)% · \(time)"
         }
         spark.translatesAutoresizingMaskIntoConstraints = false
         spark.heightAnchor.constraint(equalToConstant: 20).isActive = true
@@ -1358,19 +1371,34 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         restoreDefaultsButton = restoreBtn
         let modHeader = makeRow([modTitle, makeSpacer(), restoreBtn], spacing: 4)
 
-        let pairs: [(String, String, String, String)] = [
+        let pairs: [(String, String, String?, String?)] = [
             (L10n.tr("settings.mod.network"), "network", L10n.tr("settings.mod.disk"), "disk"),
             (L10n.tr("settings.mod.cpu"), "cpu", L10n.tr("settings.mod.cpu_temp"), "cpuTemp"),
             (L10n.tr("settings.mod.gpu"), "gpu", L10n.tr("settings.mod.gpu_temp"), "gpuTemp"),
-            (L10n.tr("settings.mod.memory"), "memory", L10n.tr("settings.mod.ssd_temp"), "ssdTemp"),
-            (L10n.tr("settings.mod.battery"), "battery", L10n.tr("settings.mod.battery_temp"), "batteryTemp")
+            (L10n.tr("settings.mod.memory"), "memory", L10n.tr("settings.mod.memory_pressure"), "memoryPressure"),
+            (L10n.tr("settings.mod.battery"), "battery", L10n.tr("settings.mod.battery_temp"), "batteryTemp"),
+            (L10n.tr("settings.mod.ssd_temp"), "ssdTemp", nil, nil)
         ]
         var modRows: [NSView] = [modHeader]
         for (t1, k1, t2, k2) in pairs {
             let s1 = makeSwitchRow(t1, key: k1)
-            let s2 = makeSwitchRow(t2, key: k2)
-            let midSep = HairlineView(axis: .vertical)
-            midSep.heightAnchor.constraint(equalToConstant: 14).isActive = true
+            let s2: NSView
+            let midSep: NSView
+            if let t2, let k2 {
+                s2 = makeSwitchRow(t2, key: k2)
+                let sep = HairlineView(axis: .vertical)
+                sep.heightAnchor.constraint(equalToConstant: 14).isActive = true
+                midSep = sep
+            } else {
+                let placeholder = NSView()
+                placeholder.translatesAutoresizingMaskIntoConstraints = false
+                s2 = placeholder
+                let spacer = NSView()
+                spacer.translatesAutoresizingMaskIntoConstraints = false
+                spacer.widthAnchor.constraint(equalToConstant: 0.75).isActive = true
+                spacer.heightAnchor.constraint(equalToConstant: 14).isActive = true
+                midSep = spacer
+            }
             let r = NSStackView(views: [s1, midSep, s2])
             r.orientation = .horizontal
             r.alignment = .centerY
@@ -1691,6 +1719,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         case "gpuTemp": preferences.settings.showGPUTemp = enabled
         case "ssdTemp": preferences.settings.showSSDTemp = enabled
         case "memory": preferences.settings.showMemory = enabled
+        case "memoryPressure": preferences.settings.showMemoryPressure = enabled
         case "battery": preferences.settings.showBattery = enabled
         case "batteryTemp": preferences.settings.showBatteryTemp = enabled
         default: return
@@ -1876,6 +1905,11 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         label.textColor = color
         label.translatesAutoresizingMaskIntoConstraints = false
         return label
+    }
+
+    private func setText(_ label: NSTextField?, _ text: String) {
+        guard let label, label.stringValue != text else { return }
+        label.stringValue = text
     }
 
     private func makeMutedLabel(_ text: String, size: CGFloat) -> NSTextField {

@@ -18,8 +18,10 @@
 
 /* Preferences - Memory Style */
 "memstyle.bar_pct_bytes" = "バー + % + 容量";
+"memstyle.bar_pressure_bytes" = "バー + 負荷% + 容量";
 "memstyle.bar_pct" = "バー + %";
 "memstyle.pct" = "% のみ (62%)";
+"memstyle.pressure" = "負荷 % (18%)";
 "memstyle.bytes" = "使用容量 (12.4G)";
 
 /* Preferences - Battery Style */
@@ -68,6 +70,8 @@
 "mem.pressure.normal" = "正常";
 "mem.pressure.warn" = "警告";
 "mem.pressure.critical" = "逼迫";
+"mem.pressure.tooltip" = "メモリ負荷 %d%% · 空き余力 %d%% (macOS カーネル基準)";
+"mem.spark.hover_pressure" = "使用 %d%% · 負荷 %d%% · %@";
 
 /* Tooltips */
 "slot.tooltip.merged" = "MenuBarPulse · クリック: ダッシュボード · ⌘ドラッグ";
@@ -80,6 +84,7 @@
 "slot.tooltip.gpu_temp" = "GPU温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.ssd_temp" = "SSD温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.memory" = "メモリ使用量 · クリック: ダッシュボード · ⌘ドラッグ";
+"slot.tooltip.memory_pressure" = "メモリ負荷 % · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.battery" = "バッテリーと電力 · クリック: ダッシュボード · ⌘ドラッグ";
 "slot.tooltip.battery_temp" = "バッテリー温度 · クリック: ダッシュボード · ⌘ドラッグ";
 "collapse.tooltip.toggle" = "左クリック: 開閉 · 右クリック: ダッシュボード";
@@ -159,6 +164,7 @@
 "settings.mod.gpu_temp" = "GPU温度";
 "settings.mod.ssd_temp" = "SSD温度";
 "settings.mod.memory" = "メモリ";
+"settings.mod.memory_pressure" = "メモリ負荷";
 "settings.mod.battery" = "バッテリー";
 "settings.mod.battery_temp" = "電池温度";
 

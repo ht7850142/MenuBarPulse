@@ -1,10 +1,11 @@
 import Accelerate
 import AppKit
 
-/// 监控指标单元（按从右向左默认顺序排列，视觉从左到右为：网速 | 磁盘 | CPU | CPU温度 | GPU | GPU温度 | 硬盘温度 | 内存 | 电池 | 电池温度）
+/// 监控指标单元（按从右向左默认顺序排列，视觉从左到右为：网速 | 磁盘 | CPU | CPU温度 | GPU | GPU温度 | 硬盘温度 | 内存 | 内存压力 | 电池 | 电池温度）
 enum MonitorModule: String, CaseIterable, Sendable {
     case batteryTemp
     case battery
+    case memoryPressure
     case memory
     case ssdTemp
     case gpuTemp
@@ -15,7 +16,7 @@ enum MonitorModule: String, CaseIterable, Sendable {
     case network
 
     static let visualOrder: [MonitorModule] = [
-        .network, .disk, .cpu, .cpuTemp, .gpu, .gpuTemp, .ssdTemp, .memory, .battery, .batteryTemp
+        .network, .disk, .cpu, .cpuTemp, .gpu, .gpuTemp, .ssdTemp, .memory, .memoryPressure, .battery, .batteryTemp
     ]
 }
 
@@ -25,6 +26,7 @@ enum MonitorSlot: String, CaseIterable, Sendable {
     case battery
     case core
     case batteryTemp
+    case memoryPressure
     case memory
     case ssdTemp
     case gpuTemp
@@ -40,7 +42,7 @@ enum MonitorSlot: String, CaseIterable, Sendable {
             return "io.github.ht7850142.menubar-pulse.monitor"
         case .core:
             return "io.github.ht7850142.menubar-pulse.core"
-        case .battery, .batteryTemp, .memory, .ssdTemp, .gpuTemp, .gpu, .cpuTemp, .cpu, .disk, .network:
+        case .battery, .batteryTemp, .memoryPressure, .memory, .ssdTemp, .gpuTemp, .gpu, .cpuTemp, .cpu, .disk, .network:
             return "io.github.ht7850142.menubar-pulse.mod.\(rawValue)"
         }
     }
@@ -57,6 +59,7 @@ enum MonitorSlot: String, CaseIterable, Sendable {
         case .gpuTemp: return L10n.tr("slot.tooltip.gpu_temp")
         case .ssdTemp: return L10n.tr("slot.tooltip.ssd_temp")
         case .memory: return L10n.tr("slot.tooltip.memory")
+        case .memoryPressure: return L10n.tr("slot.tooltip.memory_pressure")
         case .battery: return L10n.tr("slot.tooltip.battery")
         case .batteryTemp: return L10n.tr("slot.tooltip.battery_temp")
         }
@@ -66,6 +69,7 @@ enum MonitorSlot: String, CaseIterable, Sendable {
         switch module {
         case .batteryTemp: return .batteryTemp
         case .battery: return .battery
+        case .memoryPressure: return .memoryPressure
         case .memory: return .memory
         case .ssdTemp: return .ssdTemp
         case .gpuTemp: return .gpuTemp
@@ -111,6 +115,7 @@ enum MonitorStatusRenderer {
         case gpu(usageText: String)
         case temperature(caption: String, tempText: String)
         case memory(style: MemoryStyle, percentText: String, sizeText: String, percent: Int)
+        case memoryPressure(text: String)
         case battery(style: BatteryStyle, wattsText: String, percent: Int, isCharging: Bool, isExternal: Bool)
     }
 
@@ -198,6 +203,7 @@ enum MonitorStatusRenderer {
         case .gpuTemp: return settings.showGPUTemp
         case .ssdTemp: return settings.showSSDTemp
         case .memory: return settings.showMemory
+        case .memoryPressure: return settings.showMemoryPressure
         case .battery: return settings.showBattery && hasBattery
         case .batteryTemp: return settings.showBatteryTemp && hasBattery
         }
@@ -244,13 +250,15 @@ enum MonitorStatusRenderer {
             return 37.0
         case .cpu, .gpu:
             return 26.0
-        case .cpuTemp, .gpuTemp, .ssdTemp, .batteryTemp:
+        case .cpuTemp, .gpuTemp, .ssdTemp, .batteryTemp, .memoryPressure:
             return 28.0
         case .memory:
             switch settings.memoryStyle {
             case .barPercentAndBytes: return 33.0
+            case .barPressureAndBytes: return 36.0
             case .barAndPercentage: return 27.0
             case .percentage: return 26.0
+            case .pressure: return 28.0
             case .usedBytes: return 28.0
             }
         case .battery:
@@ -367,16 +375,47 @@ enum MonitorStatusRenderer {
             let tier = isPressure ? snapshot.memory.pressureAlertTier : 0
             // 模型本身就是重绘依据。隐藏的读数不参与格式化和比较，告警始终看原始值。
             let style = settings.memoryStyle
-            let percent = style == .usedBytes ? 0 : snapshot.memory.usedPercentageInt
-            let showSize = style == .usedBytes || style == .barPercentAndBytes
+            let percent: Int
+            let percentText: String
+            let sizeText: String
+            switch style {
+            case .barPercentAndBytes:
+                percent = snapshot.memory.usedPercentageInt
+                percentText = "\(percent)%"
+                sizeText = MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes)
+            case .barPressureAndBytes:
+                percent = snapshot.memory.pressurePercent ?? 0
+                percentText = snapshot.memory.pressurePercent.map { "P\($0)%" } ?? "P--%"
+                sizeText = MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes)
+            case .barAndPercentage, .percentage:
+                percent = snapshot.memory.usedPercentageInt
+                percentText = "\(percent)%"
+                sizeText = ""
+            case .pressure:
+                percent = snapshot.memory.pressurePercent ?? 0
+                percentText = snapshot.memory.pressureCompactText
+                sizeText = ""
+            case .usedBytes:
+                percent = 0
+                percentText = ""
+                sizeText = MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes)
+            }
             return ModuleRenderModel(
                 module: .memory,
                 content: .memory(
                     style: style,
-                    percentText: style == .usedBytes ? "" : "\(percent)%",
-                    sizeText: showSize ? MetricsFormatter.formatCompactGB(snapshot.memory.usedBytes) : "",
+                    percentText: percentText,
+                    sizeText: sizeText,
                     percent: percent
                 ),
+                alertTier: tier
+            )
+
+        case .memoryPressure:
+            let tier = isPressure ? snapshot.memory.pressureAlertTier : 0
+            return ModuleRenderModel(
+                module: .memoryPressure,
+                content: .memoryPressure(text: snapshot.memory.pressureCompactText),
                 alertTier: tier
             )
 
@@ -614,7 +653,7 @@ enum MonitorStatusRenderer {
                 // 静态标题和箭头只画一次。配色、模块宽度或布局变化时会整体重建。
                 let dirty: NSRect
                 switch modModel.content {
-                case .cpu, .gpu, .temperature:
+                case .cpu, .gpu, .temperature, .memoryPressure:
                     dirty = rect.divided(atDistance: barHeight / 2, from: .minYEdge).slice
                 case .network:
                     dirty = rect.divided(atDistance: networkArrowWidth, from: .minXEdge).remainder
@@ -682,6 +721,14 @@ enum MonitorStatusRenderer {
                     trackColor: trackColor,
                     accentColor: accentColor
                 )
+
+            case let .memoryPressure(text):
+                if previous == nil {
+                    drawLine("MEM P", font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(text, font: valueFont, color: accentColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
 
             case let .battery(style, wattsText, percent, isCharging, isExternal):
                 drawBatteryBlock(
@@ -825,7 +872,7 @@ enum MonitorStatusRenderer {
         accentColor: NSColor
     ) {
         switch style {
-        case .barPercentAndBytes:
+        case .barPercentAndBytes, .barPressureAndBytes:
             let barW: CGFloat = 3.5
             let barH: CGFloat = 15.0
             let barX = rect.minX + 0.5
@@ -854,9 +901,10 @@ enum MonitorStatusRenderer {
                      color: alertTier > 0 ? accentColor : primaryColor,
                      in: NSRect(x: textX, y: 1.0, width: textW, height: 10.2), align: .left)
 
-        case .percentage, .usedBytes:
+        case .percentage, .usedBytes, .pressure:
+            let caption = style == .pressure ? "MEM P" : "MEM"
             let value = style == .usedBytes ? sizeText : percentText
-            drawLine("MEM", font: captionFont, color: captionColor,
+            drawLine(caption, font: captionFont, color: captionColor,
                      in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
             drawLine(value, font: valueFont, color: accentColor,
                      in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)

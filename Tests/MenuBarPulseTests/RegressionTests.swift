@@ -921,3 +921,83 @@ private func renderedPixels(_ image: NSImage, scale: CGFloat) throws -> Data {
     #expect(brightFillCount > 20, "Expected white battery fill pixels, got \(brightFillCount)")
     #expect(darkCutoutCount > 15, "Expected transparent cutout pixels for battery digits '80', got \(darkCutoutCount)")
 }
+
+@Test func memoryPressurePercentComputationAndFormatting() {
+    #expect(Sampler.computeMemoryPressurePercent(freeLevelPercent: 0) == 100)
+    #expect(Sampler.computeMemoryPressurePercent(freeLevelPercent: 82) == 18)
+    #expect(Sampler.computeMemoryPressurePercent(freeLevelPercent: 100) == 0)
+    #expect(Sampler.computeMemoryPressurePercent(freeLevelPercent: -1) == nil)
+    #expect(Sampler.computeMemoryPressurePercent(freeLevelPercent: 101) == nil)
+
+    let normal = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 1, pressurePercent: 18)
+    let warn = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 2, pressurePercent: 72)
+    let crit = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 4, pressurePercent: 89)
+    let noPct = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 1, pressurePercent: nil)
+    let onlyPct = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 0, pressurePercent: 24)
+    let none = MemorySnapshot(totalBytes: 100, appBytes: 30, wiredBytes: 10, compressedBytes: 10, cachedBytes: 10, usedBytes: 50, pressureLevel: 0, pressurePercent: nil)
+
+    #expect(normal.pressureBadgeText == "\(normal.pressureLabel) 18%")
+    #expect(warn.pressureBadgeText == "\(warn.pressureLabel) 72%")
+    #expect(crit.pressureBadgeText == "\(crit.pressureLabel) 89%")
+    #expect(noPct.pressureBadgeText == noPct.pressureLabel)
+    #expect(onlyPct.pressureBadgeText == "24%")
+    #expect(none.pressureBadgeText == "—")
+
+    #expect(normal.pressureCompactText == "18%")
+    #expect(noPct.pressureCompactText == "--%")
+}
+
+@Test @MainActor func memoryPressureModuleStylesAndHistory() throws {
+    let suite = "local.MenuBarPulse.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(!prefs.settings.showMemoryPressure)
+    #expect(prefs.settings.usesDefaultMonitors)
+
+    let defaultWidth = MonitorStatusRenderer.slotWidth(modules: [.network, .cpu, .cpuTemp, .memory, .battery], settings: prefs.settings)
+    #expect(defaultWidth == 196.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memoryPressure, settings: prefs.settings) == 28.0)
+
+    prefs.settings.memoryStyle = .barPressureAndBytes
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 36.0)
+    prefs.settings.memoryStyle = .pressure
+    #expect(MonitorStatusRenderer.moduleContentWidth(.memory, settings: prefs.settings) == 28.0)
+
+    prefs.settings.showMemoryPressure = true
+    #expect(!prefs.settings.usesDefaultMonitors)
+    prefs.save()
+    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(restored.settings.showMemoryPressure)
+    #expect(restored.settings.memoryStyle == .pressure)
+
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: [.memoryPressure])
+    var s = restored.settings
+    s.appearanceStyle = .pressureColor
+    func snap(level: Int, pct: Int?) -> MetricsSnapshot {
+        MetricsSnapshot(
+            cpu: .empty,
+            memory: MemorySnapshot(totalBytes: 100, appBytes: 50, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: 50, pressureLevel: level, pressurePercent: pct),
+            network: .empty,
+            disk: .empty,
+            battery: .empty
+        )
+    }
+    #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 18), settings: s, scale: 2, mixedScales: false) != nil)
+    #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 18), settings: s, scale: 2, mixedScales: false) == nil)
+    #expect(renderer.updatedImage(snapshot: snap(level: 1, pct: 25), settings: s, scale: 2, mixedScales: false) != nil)
+
+    restored.settings.restoreDefaultMonitors()
+    #expect(!restored.settings.showMemoryPressure)
+    #expect(restored.settings.usesDefaultMonitors)
+
+    var history = MetricsHistory()
+    let memMask = SampleMask(includeCPU: false, includeCPUTemp: false, includeMemory: true, includeNetwork: false, includeDiskIO: false, includeBattery: false, includeInterfaceNames: false, forceSlowSensors: false)
+    history.record(snap(level: 1, pct: 18), mask: memMask, at: 10.0)
+    history.record(snap(level: 1, pct: nil), mask: memMask, at: 11.0)
+    history.record(snap(level: 2, pct: 72), mask: memMask, at: 12.0)
+    #expect(history.memory.count == 3)
+    #expect(history.memoryPressure.orderedValues.map(\.value) == [0.18, 0.72])
+    history.clear()
+    #expect(history.memoryPressure.isEmpty)
+}

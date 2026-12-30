@@ -52,7 +52,7 @@ if CommandLine.arguments.contains("--probe") {
         mem.swapUsedBytes,
         mem.swapTotalBytes,
         mem.pressureLevel,
-        mem.pressureLabel
+        mem.pressureBadgeText
     ))
     print(String(
         format: "Network: primary=%@ ip=%@ interfaces=[%@] down=%.1f B/s up=%.1f B/s firstSampleInterfaces=[%@]",
@@ -315,7 +315,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
             s.showBatteryTemp = true
             let snap = MetricsSnapshot(
                 cpu: CPUSnapshot(totalRatio: 0.14, userRatio: 0.10, systemRatio: 0.04, temperatureCelsius: 50.0, peakTemperatureCelsius: 52.0, sensorCount: 6),
-                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1),
+                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 6_000_000_000, wiredBytes: 2_300_000_000, compressedBytes: 2_000_000_000, cachedBytes: 4_000_000_000, usedBytes: 10_300_000_000, pressureLevel: 1, pressurePercent: 18),
                 network: NetworkSnapshot(uploadBytesPerSec: 464 * 1024, downloadBytesPerSec: 10 * 1024, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
                 disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: 60.0),
                 battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, temperatureCelsius: 26.0),
@@ -334,6 +334,27 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-png") {
                 label: "repro-bluegray-ssd60-bat80",
                 bgColor: NSColor(calibratedRed: 77.0 / 255.0, green: 96.0 / 255.0, blue: 124.0 / 255.0, alpha: 1.0)
             ))
+        }
+
+        // Memory pressure % menu bar module + barPressureAndBytes style verification
+        for (dark, level, pct, label) in [(false, 1, 18, "mem-p-normal"), (true, 2, 72, "mem-p-warn"), (true, 4, 89, "mem-p-crit")] {
+            var s = makeBaseSettings(layout: .merged, memStyle: .barPressureAndBytes, batStyle: .percentAndPower, appearanceStyle: .pressureColor)
+            s.showMemoryPressure = true
+            let snap = MetricsSnapshot(
+                cpu: live.cpu,
+                memory: MemorySnapshot(totalBytes: 24_000_000_000, appBytes: 9_000_000_000, wiredBytes: 3_000_000_000, compressedBytes: 2_200_000_000, cachedBytes: 4_000_000_000, usedBytes: 14_200_000_000, pressureLevel: level, pressurePercent: pct),
+                network: live.network,
+                disk: live.disk,
+                battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: nil, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70),
+                gpu: live.gpu
+            )
+            let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+            let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let imgs = slots.reversed().map { slotInfo in
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slotInfo.modules, snapshot: snap, settings: s)
+                return MonitorStatusRenderer.renderSlot(modules: slotInfo.modules, model: model, settings: s, appearance: app, scale: scale)
+            }
+            rows.append(PreviewRow(images: imgs, gap: 0, dark: dark, label: label))
         }
         L10n.setLanguage(prevLang)
 
@@ -408,13 +429,14 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-popover-png") 
             let cpuVal = min(1.0, max(0.08, 0.28 + 0.18 * sin(t * 0.25) + 0.08 * cos(t * 0.7)))
             let gpuVal = min(1.0, max(0.04, 0.20 + 0.16 * cos(t * 0.18)))
             let memVal = min(1.0, max(0.45, 0.56 + 0.06 * sin(t * 0.14)))
+            let pressPct = min(100, max(8, Int((18.0 + 10.0 * sin(t * 0.18) + 4.0 * cos(t * 0.45)).rounded())))
             let memTotal: UInt64 = 25_769_803_776
             let memUsed = UInt64(Double(memTotal) * memVal)
             let downVal = max(10_000, 450_000 + 380_000 * abs(sin(t * 0.22)))
             let upVal = max(5_000, 120_000 + 95_000 * abs(cos(t * 0.31)))
             let s = MetricsSnapshot(
                 cpu: CPUSnapshot(totalRatio: cpuVal, userRatio: cpuVal * 0.7, systemRatio: cpuVal * 0.3, temperatureCelsius: 36.4, peakTemperatureCelsius: 42.1, sensorCount: 6, perCoreRatios: [0.48, 0.36, 0.82, 0.21, 0.15, 0.11, 0.09, 0.06, 0.12, 0.08]),
-                memory: MemorySnapshot(totalBytes: memTotal, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: memUsed, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1),
+                memory: MemorySnapshot(totalBytes: memTotal, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: memUsed, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1, pressurePercent: pressPct),
                 network: NetworkSnapshot(uploadBytesPerSec: upVal, downloadBytesPerSec: downVal, sessionUploadBytes: 312_000_000, sessionDownloadBytes: 1_840_000_000, activeInterfaces: ["en0"], primaryInterface: "en0", localIPv4: "192.168.100.31"),
                 disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000),
                 battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100),
@@ -425,7 +447,7 @@ if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-popover-png") 
 
         let liveSnap = MetricsSnapshot(
             cpu: CPUSnapshot(totalRatio: 0.34, userRatio: 0.24, systemRatio: 0.10, temperatureCelsius: 36.4, peakTemperatureCelsius: 42.1, sensorCount: 6, perCoreRatios: [0.54, 0.42, 0.78, 0.26, 0.18, 0.12, 0.08, 0.05, 0.14, 0.09]),
-            memory: MemorySnapshot(totalBytes: 25_769_803_776, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: 14_710_262_987, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1),
+            memory: MemorySnapshot(totalBytes: 25_769_803_776, appBytes: 11_489_037_516, wiredBytes: 2_362_232_012, compressedBytes: 858_993_459, cachedBytes: 8_589_934_592, usedBytes: 14_710_262_987, swapUsedBytes: 811_794_432, swapTotalBytes: 2_147_483_648, pressureLevel: 1, pressurePercent: 18),
             network: NetworkSnapshot(uploadBytesPerSec: 184_000, downloadBytesPerSec: 892_000, sessionUploadBytes: 312_000_000, sessionDownloadBytes: 1_840_000_000, activeInterfaces: ["en0"], primaryInterface: "en0", localIPv4: "192.168.100.31"),
             disk: DiskIOSnapshot(readBytesPerSec: 12_500_000, writeBytesPerSec: 4_200_000, sessionReadBytes: 8_420_000_000, sessionWriteBytes: 3_190_000_000, temperatureCelsius: 29.2),
             battery: BatterySnapshot(isPresent: true, watts: 0.0, systemWatts: 6.4, isCharging: false, externalConnected: true, fullyCharged: false, capacityPercent: 80, timeRemainingMinutes: nil, cycleCount: 2, adapterWatts: 70, healthPercent: 100, temperatureCelsius: 22.1),

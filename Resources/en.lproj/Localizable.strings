@@ -18,8 +18,10 @@
 
 /* Preferences - Memory Style */
 "memstyle.bar_pct_bytes" = "Bar + Percent + Size";
+"memstyle.bar_pressure_bytes" = "Bar + Pressure % + Size";
 "memstyle.bar_pct" = "Bar + Percent";
 "memstyle.pct" = "Percent (62%)";
+"memstyle.pressure" = "Pressure % (18%)";
 "memstyle.bytes" = "Used Size (12.4G)";
 
 /* Preferences - Battery Style */
@@ -68,6 +70,8 @@
 "mem.pressure.normal" = "Normal";
 "mem.pressure.warn" = "Warn";
 "mem.pressure.critical" = "High";
+"mem.pressure.tooltip" = "Memory pressure %d%% · %d%% free (macOS memorystatus)";
+"mem.spark.hover_pressure" = "Used %d%% · Pressure %d%% · %@";
 
 /* Tooltips */
 "slot.tooltip.merged" = "MenuBarPulse · Click: Dashboard · ⌘-Drag";
@@ -80,6 +84,7 @@
 "slot.tooltip.gpu_temp" = "GPU Temperature · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.ssd_temp" = "SSD Temperature · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.memory" = "Memory Usage · Click: Dashboard · ⌘-Drag";
+"slot.tooltip.memory_pressure" = "Memory Pressure % · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.battery" = "Battery & Power · Click: Dashboard · ⌘-Drag";
 "slot.tooltip.battery_temp" = "Battery Temperature · Click: Dashboard · ⌘-Drag";
 "collapse.tooltip.toggle" = "Click: Expand / Collapse Icons · Right-click: Dashboard";
@@ -159,6 +164,7 @@
 "settings.mod.gpu_temp" = "GPU Temp";
 "settings.mod.ssd_temp" = "SSD Temp";
 "settings.mod.memory" = "Memory";
+"settings.mod.memory_pressure" = "Mem Pressure";
 "settings.mod.battery" = "Battery";
 "settings.mod.battery_temp" = "Battery Temp";
 

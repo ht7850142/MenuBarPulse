@@ -69,6 +69,7 @@ struct MetricsHistory: Sendable {
     private(set) var cpu = RingBuffer<MetricPoint>(capacity: capacity)
     private(set) var gpu = RingBuffer<MetricPoint>(capacity: capacity)
     private(set) var memory = RingBuffer<MetricPoint>(capacity: capacity)
+    private(set) var memoryPressure = RingBuffer<MetricPoint>(capacity: capacity)
     private(set) var netDown = RingBuffer<MetricPoint>(capacity: capacity)
     private(set) var netUp = RingBuffer<MetricPoint>(capacity: capacity)
 
@@ -86,6 +87,9 @@ struct MetricsHistory: Sendable {
         }
         if mask.includeMemory {
             memory.append(MetricPoint(value: min(max(snapshot.memory.usedRatio, 0), 1), uptime: uptime))
+            if let p = snapshot.memory.pressurePercent {
+                memoryPressure.append(MetricPoint(value: Double(p) / 100.0, uptime: uptime))
+            }
         }
         if mask.includeNetwork {
             netDown.append(MetricPoint(value: max(0, snapshot.network.downloadBytesPerSec), uptime: uptime))
@@ -98,6 +102,7 @@ struct MetricsHistory: Sendable {
         cpu.clear()
         gpu.clear()
         memory.clear()
+        memoryPressure.clear()
         netDown.clear()
         netUp.clear()
         lastRecordedUptime = nil

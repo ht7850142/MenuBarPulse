@@ -18,8 +18,10 @@
 
 /* Preferences - Memory Style */
 "memstyle.bar_pct_bytes" = "進度條 + 百分比 + 大小";
+"memstyle.bar_pressure_bytes" = "進度條 + 壓力% + 大小";
 "memstyle.bar_pct" = "進度條 + 百分比";
 "memstyle.pct" = "百分比 (62%)";
+"memstyle.pressure" = "壓力百分比 (18%)";
 "memstyle.bytes" = "已用容量 (12.4G)";
 
 /* Preferences - Battery Style */
@@ -68,6 +70,8 @@
 "mem.pressure.normal" = "正常";
 "mem.pressure.warn" = "偏高";
 "mem.pressure.critical" = "嚴重";
+"mem.pressure.tooltip" = "記憶體壓力 %d%% · 可用餘量 %d%%（macOS 核心口徑）";
+"mem.spark.hover_pressure" = "已用 %d%% · 壓力 %d%% · %@";
 
 /* Tooltips */
 "slot.tooltip.merged" = "MenuBarPulse 即時監控 · 點擊儀表板 · ⌘ 拖動";
@@ -80,6 +84,7 @@
 "slot.tooltip.gpu_temp" = "GPU 溫度 · 點擊儀表板 · ⌘ 拖動";
 "slot.tooltip.ssd_temp" = "硬碟溫度 · 點擊儀表板 · ⌘ 拖動";
 "slot.tooltip.memory" = "記憶體佔用 · 點擊儀表板 · ⌘ 拖動";
+"slot.tooltip.memory_pressure" = "記憶體壓力 · 點擊儀表板 · ⌘ 拖動";
 "slot.tooltip.battery" = "電池與供電 · 點擊儀表板 · ⌘ 拖動";
 "slot.tooltip.battery_temp" = "電池溫度 · 點擊儀表板 · ⌘ 拖動";
 "collapse.tooltip.toggle" = "左鍵展開/收合圖示 · 右鍵開啟儀表板";
@@ -159,6 +164,7 @@
 "settings.mod.gpu_temp" = "GPU 溫度";
 "settings.mod.ssd_temp" = "硬碟溫度";
 "settings.mod.memory" = "記憶體";
+"settings.mod.memory_pressure" = "記憶體壓力";
 "settings.mod.battery" = "電池狀態";
 "settings.mod.battery_temp" = "電池溫度";
 

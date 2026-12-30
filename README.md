@@ -85,7 +85,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 | **SSD Temp** | `< 60°C` | `60 – < 70°C` | — | `≥ 70°C` |
 | **Battery Temp** | `< 35°C` | `35 – 37°C` | `38 – 44°C` | `≥ 45°C` |
 
-> Memory alerts use macOS pressure. The percentage and capacity remain visible, and the badge shows “—” when pressure is unavailable. Temperature checks use unrounded Celsius readings. The 60°C and 70°C SSD alerts are app defaults for HID or SMC readings. Controller thresholds vary by drive.
+> Memory alerts use macOS pressure. The percentage, capacity, and optional pressure percentage (`100 - kern.memorystatus_level`, matching `memory_pressure -Q`) remain visible, and the badge shows “—” when pressure is unavailable. Temperature checks use unrounded Celsius readings. The 60°C and 70°C SSD alerts are app defaults for HID or SMC readings. Controller thresholds vary by drive.
 >
 > *Active charging highlights the battery icon and watts in green; `Monochrome` mode is always available in Settings.*
 - **3 Layout Modes** — **Single Bar** (minimal spacing), **Dual Block** (Core + Battery), or **Split Modules** (each `⌘`-draggable).
@@ -100,7 +100,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 - **Overview Tab**:
   - **60-sample CoreGraphics sparklines** for CPU, GPU, memory, and network traffic. Hover to see each value and its age based on the actual sample time, including after a refresh interval change or a screen lock.
   - **Per-core CPU bars** with hover tooltip (`Core N: X%`) and chip topology subtitle (e.g., `Apple M5 · 10 cores (4P+6E)`).
-  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (`Normal` / `Warn` / `High`).
+  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (e.g., `Normal 18%` / `Warn` / `High`, matching `100 - kern.memorystatus_level`), with a dual-curve pressure line on the Memory sparkline and optional `MEM P` menu bar module.
   - **Primary NIC & Click-to-Copy LAN IPv4**, plus Disk I/O rates and session totals.
   - **Battery Health %**, live whole-machine power (`PSTR`), adapter wattage, cycle count, and time remaining.
   - **Top 3 Processes** loads on demand and caches complete results for 15 seconds. It uses **`/usr/bin/footprint`** to verify memory use across processes. Timeouts and failed checks show “Partial results” or “No data.” Click Refresh to retry or select a row to focus the app.
