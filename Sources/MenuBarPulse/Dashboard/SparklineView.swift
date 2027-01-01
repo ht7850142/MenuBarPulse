@@ -149,8 +149,7 @@ final class SparklineView: NSView {
             let linePath = makeLinePath(values: primaryValues, in: plot, maxValue: maxValue)
             let pointsCount = min(primaryValues.count, capacity)
             let step = plot.width / CGFloat(max(1, capacity - 1))
-            if pointsCount >= 2 {
-                let areaPath = linePath.copy() as! NSBezierPath
+            if pointsCount >= 2, let areaPath = linePath.copy() as? NSBezierPath {
                 let startX = plot.maxX - step * CGFloat(pointsCount - 1)
                 areaPath.line(to: NSPoint(x: plot.maxX, y: rect.minY))
                 areaPath.line(to: NSPoint(x: startX, y: rect.minY))

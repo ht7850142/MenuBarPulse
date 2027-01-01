@@ -33,6 +33,14 @@ enum DebugCLI {
             renderPopoverPreview(to: outPath, language: chosenLang)
             exit(0)
         }
+
+        if let flagIndex = CommandLine.arguments.firstIndex(of: "--render-showcase-png") {
+            let outPath = CommandLine.arguments.count > flagIndex + 1
+                ? CommandLine.arguments[flagIndex + 1]
+                : "menubar-showcase.png"
+            renderShowcasePreview(to: outPath)
+            exit(0)
+        }
         #endif
     }
 
@@ -576,6 +584,136 @@ enum DebugCLI {
             if let data = rep.representation(using: .png, properties: [:]) {
                 try? data.write(to: URL(fileURLWithPath: outPath))
                 print("wrote \(outPath) size=\(Int(canvasW))x\(Int(canvasH))")
+            }
+        }
+    }
+
+    private static func renderShowcasePreview(to outPath: String) {
+        MainActor.assumeIsolated {
+            let prevLang = L10n.currentLanguage
+            defer { L10n.setLanguage(prevLang) }
+
+            let baseSettings = PreferencesStore().settings
+            func makeSettings(
+                memStyle: MemoryStyle = .barUsageAndPressure,
+                gpu: Bool = false,
+                temps: Bool = false
+            ) -> DisplaySettings {
+                var s = baseSettings
+                s.barLayoutMode = .merged
+                s.memoryStyle = memStyle
+                s.batteryStyle = .percentAndPower
+                s.appearanceStyle = .pressureColor
+                s.showNetwork = true
+                s.showDiskIO = false
+                s.showCPU = true
+                s.showCPUTemp = true
+                s.showGPU = gpu
+                s.showGPUTemp = temps
+                s.showSSDTemp = temps
+                s.showMemory = true
+                s.showBattery = true
+                s.showBatteryTemp = temps
+                return s
+            }
+
+            func makeSnap(
+                cpu: Double,
+                cpuTemp: Double,
+                gpu: Double = 0.24,
+                gpuTemp: Double? = nil,
+                ssdTemp: Double? = nil,
+                batTemp: Double? = nil,
+                memUsedGB: Double,
+                memTotalGB: Double = 24.0,
+                pressureLevel: Int,
+                pressurePct: Int,
+                batPct: Int,
+                watts: Double,
+                charging: Bool = false,
+                external: Bool = false,
+                full: Bool = false
+            ) -> MetricsSnapshot {
+                let total = UInt64(memTotalGB * 1_073_741_824.0)
+                let used = UInt64(memUsedGB * 1_073_741_824.0)
+                return MetricsSnapshot(
+                    cpu: CPUSnapshot(totalRatio: cpu, userRatio: cpu * 0.7, systemRatio: cpu * 0.3, temperatureCelsius: cpuTemp, peakTemperatureCelsius: cpuTemp + 3, sensorCount: 10),
+                    memory: MemorySnapshot(totalBytes: total, appBytes: used, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: used, pressureLevel: pressureLevel, pressurePercent: pressurePct),
+                    network: NetworkSnapshot(uploadBytesPerSec: 2048, downloadBytesPerSec: 3994, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+                    disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: ssdTemp),
+                    battery: BatterySnapshot(isPresent: true, watts: watts, systemWatts: nil, isCharging: charging, externalConnected: external, fullyCharged: full, capacityPercent: batPct, timeRemainingMinutes: nil, cycleCount: 3, adapterWatts: external ? 60 : 0, temperatureCelsius: batTemp),
+                    gpu: GPUSnapshot(isAvailable: true, utilizationRatio: gpu, rendererRatio: gpu, tilerRatio: gpu * 0.5, inUseMemoryBytes: nil, modelName: "Apple M5", temperatureCelsius: gpuTemp)
+                )
+            }
+
+            let showcaseRows: [(AppLanguage, Bool, DisplaySettings, MetricsSnapshot)] = [
+                (.zhHans, false, makeSettings(), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
+                (.zhHans, true, makeSettings(), makeSnap(cpu: 0.62, cpuTemp: 68, memUsedGB: 16.8, pressureLevel: 2, pressurePct: 72, batPct: 25, watts: -7.8)),
+                (.zhHans, false, makeSettings(), makeSnap(cpu: 0.82, cpuTemp: 84, memUsedGB: 19.2, pressureLevel: 2, pressurePct: 64, batPct: 15, watts: -12.4)),
+                (.zhHans, true, makeSettings(), makeSnap(cpu: 0.95, cpuTemp: 94, memUsedGB: 22.1, pressureLevel: 4, pressurePct: 89, batPct: 8, watts: -16.2)),
+                (.zhHans, false, makeSettings(), makeSnap(cpu: 0.18, cpuTemp: 48, memUsedGB: 12.5, pressureLevel: 1, pressurePct: 21, batPct: 62, watts: 38.2, charging: true, external: true)),
+                (.zhHans, false, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.24, gpuTemp: 42, ssdTemp: 31, batTemp: 22, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
+                (.zhHans, true, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.86, gpuTemp: 84, ssdTemp: 64, batTemp: 41, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
+                (.en, false, makeSettings(memStyle: .barPercentAndBytes), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true))
+            ]
+
+            let scale: CGFloat = 2.0
+            let rowImages: [(NSImage, Bool)] = showcaseRows.map { lang, dark, s, snap in
+                L10n.setLanguage(lang)
+                let slots = MonitorStatusRenderer.activeSlots(settings: s, hasBattery: true)
+                let app = NSAppearance(named: dark ? .darkAqua : .aqua)
+                let slot = slots[0]
+                let model = MonitorStatusRenderer.makeSlotModel(modules: slot.modules, snapshot: snap, settings: s)
+                return (MonitorStatusRenderer.renderSlot(modules: slot.modules, model: model, settings: s, appearance: app, scale: scale), dark)
+            }
+
+            let maxW = rowImages.map { $0.0.size.width }.max() ?? 300
+            let padX: CGFloat = 8
+            let padY: CGFloat = 4
+            let gapY: CGFloat = 6
+            let cardH: CGFloat = 28
+            let canvasW = maxW + padX * 2 + 12
+            let canvasH = CGFloat(rowImages.count) * cardH + CGFloat(rowImages.count - 1) * gapY + padY * 2
+
+            guard let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(canvasW * scale), pixelsHigh: Int(canvasH * scale),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+            ) else { exit(1) }
+            rep.size = NSSize(width: canvasW, height: canvasH)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+            NSColor.clear.setFill()
+            NSRect(x: 0, y: 0, width: canvasW, height: canvasH).fill()
+
+            for (i, pair) in rowImages.enumerated() {
+                let (img, dark) = pair
+                let y = canvasH - padY - CGFloat(i + 1) * cardH - CGFloat(i) * gapY
+                let cardRect = NSRect(x: 0, y: y, width: canvasW, height: cardH)
+                let bg = dark
+                    ? NSColor(calibratedRed: 0.14, green: 0.14, blue: 0.15, alpha: 1.0)
+                    : NSColor(calibratedRed: 0.94, green: 0.94, blue: 0.95, alpha: 1.0)
+                bg.setFill()
+                NSBezierPath(roundedRect: cardRect, xRadius: 7, yRadius: 7).fill()
+
+                let drawRect = NSRect(x: padX, y: y + (cardH - img.size.height) / 2.0, width: img.size.width, height: img.size.height)
+                if img.isTemplate {
+                    let tinted = NSImage(size: img.size)
+                    tinted.lockFocus()
+                    img.draw(in: NSRect(origin: .zero, size: img.size))
+                    (dark ? NSColor.white : NSColor(white: 0.08, alpha: 1.0)).setFill()
+                    NSRect(origin: .zero, size: img.size).fill(using: .sourceAtop)
+                    tinted.unlockFocus()
+                    tinted.draw(in: drawRect)
+                } else {
+                    img.draw(in: drawRect)
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+
+            if let data = rep.representation(using: .png, properties: [:]) {
+                try? data.write(to: URL(fileURLWithPath: outPath))
+                print("wrote \(outPath) size=\(Int(canvasW))x\(Int(canvasH)) rows=\(rowImages.count)")
             }
         }
     }

@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![权限要求](https://img.shields.io/badge/%E6%9D%83%E9%99%90-%E9%9B%B6%E6%9D%83%E9%99%90-30D158)](#零权限架构与底层-api)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -43,20 +43,18 @@
   <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse 状态栏预览" />
 </p>
 
-> *上图为早期版本的排版示例。当前告警规则见下表。*
-
 ---
 
 ## 实测表现
 
-在 Apple M5（`macOS 27.2`，Release `v1.3.7`）上的实测数据：
+在 Apple M5（`macOS 27.2`，Release `v1.3.8`）上的实测数据：
 
 | 指标 | 实测值 |
 | :--- | :--- |
-| **应用整包体积** | `812 KB`（可执行文件 `488 KB` + 图标 `268 KB` + 4 语言包） |
+| **应用整包体积** | `808 KB`（可执行文件 `484 KB` + 图标 `268 KB` + 4 语言包） |
 | **发布压缩包（`.zip`）** | 约 `497 KB` |
-| **常驻内存（`footprint`）** | 闲置 **`13.7 MB`**（峰值 `14.3 MB`；面板关闭 30 秒后释放视图） |
-| **闲置 CPU 占用** | `0.0% – 0.6%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
+| **常驻内存（`footprint`）** | 闲置 **`14 MB`**（峰值 `15 MB`；面板关闭 30 秒后释放视图） |
+| **闲置 CPU 占用** | `0.0% – 0.4%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
 | **内存泄漏（`leaks`）** | `0 leaks for 0 total leaked bytes` |
 | **默认状态栏宽度** | `222.0 pt`（网速 + `CPU` + `CPU T` + 内存/压力三合一 + 电池/功率；可选紧凑 `196.0 pt` 样式） |
 | **系统权限要求** | **零权限**（无需辅助功能、屏幕录制或联网权限） |
@@ -130,7 +128,7 @@
 
 ### 方式一：直接下载发布包（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.7-macos.zip`。
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.8-macos.zip`。
 2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
 3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
 
@@ -196,7 +194,7 @@ cd MenuBarPulse
 Sources/MenuBarPulse/
 ├── App/         # main.swift、AppDelegate.swift、DebugCLI.swift（--probe / 无头预览）
 ├── Core/        # L10n.swift、Preferences.swift、GlobalHotKey.swift
-├── Metrics/     # MetricsModels、MetricsFormatter、DeviceCounters、MetricsHistory、ProcessRanking、SystemMetricsSampler
+├── Metrics/     # MetricsModels、MetricsFormatter、DeviceCounters、MetricsHistory、ProcessRanking、SystemMetricsSampler、NetworkMetricsSampler、HardwareMetricsSampler
 ├── Sensors/     # SMCPowerReader（AppleSMC）、ThermalSensorReader（IOHID 兜底）、GPUMetricsReader
 ├── StatusBar/   # BarCollapseManager、MonitorBarController、MonitorStatusTypes、MonitorStatusRenderer、MonitorModuleDrawing
 └── Dashboard/   # DashboardComponents、SparklineView、DashboardPopoverController、Overview / Settings 分区
@@ -238,6 +236,7 @@ xcrun swift "$PWD/scripts/install_app.swift" --self-test
 # Debug 专用无头 Retina UI 预览渲染
 xcrun swift build
 .build/debug/MenuBarPulse --render-png /tmp/menubar.png
+.build/debug/MenuBarPulse --render-showcase-png docs/assets/menubar-showcase.png
 .build/debug/MenuBarPulse --render-popover-png /tmp/popover-zh.png --lang zh-Hans
 .build/debug/MenuBarPulse --render-popover-png /tmp/popover-en.png --lang en
 ```

@@ -65,13 +65,13 @@ final class SMCPowerReader {
         discoverDynamicThermalKeys()
 
         if cpuECoreTempKeys.isEmpty && cpuPCoreTempKeys.isEmpty {
-            cpuPCoreTempKeys = probeTempKeys(Self.fallbackCPUTempKeys, limit: 6)
+            cpuPCoreTempKeys = probeTempKeys(Self.fallbackCPUTempKeys, limit: 6, minTemp: 10.0)
         }
         if gpuTempKeys.isEmpty {
-            gpuTempKeys = probeTempKeys(Self.candidateGPUTempKeys, limit: 2)
+            gpuTempKeys = probeTempKeys(Self.candidateGPUTempKeys, limit: 2, minTemp: 5.0)
         }
-        ssdTempKeys = probeTempKeys(Self.candidateSSDTempKeys, limit: 2)
-        batteryTempKeys = probeTempKeys(Self.candidateBatteryTempKeys, limit: 2)
+        ssdTempKeys = probeTempKeys(Self.candidateSSDTempKeys, limit: 2, minTemp: 5.0)
+        batteryTempKeys = probeTempKeys(Self.candidateBatteryTempKeys, limit: 2, minTemp: 5.0)
         discoverFanKeys()
     }
 
@@ -103,6 +103,7 @@ final class SMCPowerReader {
             guard kr == KERN_SUCCESS, outSize >= 48, outBuf[40] == 0 else { continue }
 
             let code = getUInt32(outBuf, offset: 0)
+            guard let category = SystemMetricsSampler.classifySMCTempKeyCode(code) else { continue }
             let bytes: [UInt8] = [
                 UInt8((code >> 24) & 0xFF),
                 UInt8((code >> 16) & 0xFF),
@@ -110,7 +111,6 @@ final class SMCPowerReader {
                 UInt8(code & 0xFF)
             ]
             guard let name = String(bytes: bytes, encoding: .ascii),
-                  let category = SystemMetricsSampler.classifySMCTempKey(name),
                   let info = fetchKeyInfo(name),
                   (info.dataType == Self.typeFlt && info.dataSize == 4) || (info.dataType == Self.typeSP78 && info.dataSize == 2) else {
                 continue
@@ -160,14 +160,18 @@ final class SMCPowerReader {
         }
     }
 
-    private func probeTempKeys(_ candidates: [String], limit: Int) -> [String] {
+    private func probeTempKeys(_ candidates: [String], limit: Int, minTemp: Double) -> [String] {
         var found: [String] = []
         for name in candidates {
             if let info = fetchKeyInfo(name),
                (info.dataType == Self.typeFlt && info.dataSize == 4) || (info.dataType == Self.typeSP78 && info.dataSize == 2) {
                 keyInfos[name] = info
-                found.append(name)
-                if found.count >= limit { break }
+                if let initial = readTemperatureValue(for: name), initial >= minTemp, initial < 125.0 {
+                    found.append(name)
+                    if found.count >= limit { break }
+                } else {
+                    keyInfos.removeValue(forKey: name)
+                }
             }
         }
         return found

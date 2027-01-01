@@ -66,7 +66,7 @@ extension DashboardPopoverController {
             cpuMetaLeftParts.append(L10n.tr("cpu.thermal.serious"))
         }
         let cpuMetaLeft = cpuMetaLeftParts.joined(separator: " · ")
-        setText(cpuPeakMetaLabel, cpuMetaLeft)
+        setText(cpuPeakMetaLabel, cpuMetaLeft.isEmpty ? "—" : cpuMetaLeft)
         cpuPeakMetaLabel?.textColor = cpu.thermalState >= 2 ? .systemOrange : .secondaryLabelColor
 
         let cpuLoadText: String
@@ -76,7 +76,6 @@ extension DashboardPopoverController {
             cpuLoadText = ""
         }
         setText(cpuLoadLabel, cpuLoadText)
-        cpuMetaRow?.isHidden = cpuMetaLeft.isEmpty && cpuLoadText.isEmpty
 
         let showGPURow = snapshot.gpu.isAvailable || s.showGPU || s.showGPUTemp
         gpuDivider?.isHidden = !showGPURow
@@ -197,7 +196,6 @@ extension DashboardPopoverController {
         ))
         setText(diskTotalLabel, "\(MetricsFormatter.formatTotalBytes(disk.sessionReadBytes)) / \(MetricsFormatter.formatTotalBytes(disk.sessionWriteBytes))")
         if let avail = disk.availableCapacityBytes, let diskTotalBytes = disk.totalCapacityBytes, diskTotalBytes > 0 {
-            diskSpaceRow?.isHidden = false
             setText(diskSpaceLabel, L10n.fmt(
                 "disk.space",
                 MetricsFormatter.formatStorageGB(avail),
@@ -206,7 +204,8 @@ extension DashboardPopoverController {
             let usedPct = Int((min(max(Double(diskTotalBytes - min(avail, diskTotalBytes)) / Double(diskTotalBytes), 0), 1) * 100).rounded())
             setText(diskUsedPctLabel, L10n.fmt("disk.used_pct", usedPct))
         } else {
-            diskSpaceRow?.isHidden = true
+            setText(diskSpaceLabel, L10n.fmt("disk.space", "--", "--"))
+            setText(diskUsedPctLabel, "")
         }
 
         // 4. Battery & System Uptime
@@ -573,7 +572,7 @@ extension DashboardPopoverController {
         let usedPctLabel = makeMonoValueLabel("", size: metaFontSize, weight: .regular, color: .secondaryLabelColor)
         diskUsedPctLabel = usedPctLabel
         let spaceRow = makeRow([spaceLabel, makeSpacer(), usedPctLabel], spacing: 6)
-        spaceRow.isHidden = true
+        spaceLabel.stringValue = L10n.fmt("disk.space", "--", "--")
         diskSpaceRow = spaceRow
 
         let inner = makeCardStack([topRow, speedRow, spark, div, diskRow, spaceRow], spacing: 3.5)

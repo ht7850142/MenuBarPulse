@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![Bundle Size](https://img.shields.io/badge/Bundle-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![Bundle Size](https://img.shields.io/badge/Bundle-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Permissions](https://img.shields.io/badge/Permissions-Zero-30D158)](#zero-permission-architecture)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -43,20 +43,18 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
   <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse Menu Bar Showcase" />
 </p>
 
-> *This earlier release illustrates the layout. The table below lists the current alert thresholds.*
-
 ---
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.7`):
+Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
 
 | Metric | Value |
 | :--- | :--- |
-| **App Bundle Size** | `812 KB` (executable `488 KB` + icon `268 KB` + 4 `.lproj` bundles) |
+| **App Bundle Size** | `808 KB` (executable `484 KB` + icon `268 KB` + 4 `.lproj` bundles) |
 | **Release Archive (`.zip`)** | `~497 KB` |
-| **Idle Memory (`footprint`)** | `13.7 MB` idle (`14.3 MB` peak; popover views release 30s after close) |
-| **Idle CPU Usage** | `0.0% – 0.6%` (pauses to `0%` on sleep / lock / display off) |
+| **Idle Memory (`footprint`)** | `14 MB` idle (`15 MB` peak; popover views release 30s after close) |
+| **Idle CPU Usage** | `0.0% – 0.4%` (pauses to `0%` on sleep / lock / display off) |
 | **Memory Leaks (`leaks`)** | `0 leaks for 0 total leaked bytes` |
 | **Default Menu Bar Width** | `222.0 pt` (Network + `CPU` + `CPU T` + 3-in-1 Memory & Pressure + Battery & Watts; compact `196.0 pt` style available) |
 | **Permissions Required** | **None** (zero Accessibility, Screen Recording, or network access) |
@@ -130,7 +128,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.7`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.3.7-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.3.8-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -196,7 +194,7 @@ To build a versioned release archive with SHA-256 checksum:
 Sources/MenuBarPulse/
 ├── App/         # main.swift, AppDelegate.swift, DebugCLI.swift (--probe / snapshots)
 ├── Core/        # L10n.swift, Preferences.swift, GlobalHotKey.swift
-├── Metrics/     # MetricsModels, MetricsFormatter, DeviceCounters, MetricsHistory, ProcessRanking, SystemMetricsSampler
+├── Metrics/     # MetricsModels, MetricsFormatter, DeviceCounters, MetricsHistory, ProcessRanking, SystemMetricsSampler, NetworkMetricsSampler, HardwareMetricsSampler
 ├── Sensors/     # SMCPowerReader (AppleSMC), ThermalSensorReader (IOHID fallback), GPUMetricsReader
 ├── StatusBar/   # BarCollapseManager, MonitorBarController, MonitorStatusTypes, MonitorStatusRenderer, MonitorModuleDrawing
 └── Dashboard/   # DashboardComponents, SparklineView, DashboardPopoverController, Overview/Settings sections
@@ -241,6 +239,7 @@ xcrun swift "$PWD/scripts/install_app.swift" --self-test
 # Debug-only headless Retina UI snapshots
 xcrun swift build
 .build/debug/MenuBarPulse --render-png /tmp/menubar.png
+.build/debug/MenuBarPulse --render-showcase-png docs/assets/menubar-showcase.png
 .build/debug/MenuBarPulse --render-popover-png /tmp/popover-en.png --lang en
 .build/debug/MenuBarPulse --render-popover-png /tmp/popover-zh.png --lang zh-Hans
 ```

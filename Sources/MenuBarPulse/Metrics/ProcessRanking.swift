@@ -220,6 +220,7 @@ extension SystemMetricsSampler {
         }
         let bytes = OSAllocatedUnfairLock<Data?>(initialState: nil)
         DispatchQueue.global(qos: .userInitiated).async(group: group) {
+            defer { try? pipe.fileHandleForReading.close() }
             let data = try? pipe.fileHandleForReading.readToEnd()
             bytes.withLock { $0 = data }
         }

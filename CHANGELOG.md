@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.8 — 2027-01-01
+
+### English
+- **Desktop Mac System Power (`PSTR`) Fix**: Desktop Macs without a built-in battery (Mac mini, Mac Studio, iMac) now read live whole-machine `AppleSMC` `PSTR` power while Overview is open without disrupting the 30s battery-service backoff.
+- **Zero-Allocation SMC Key Filtering & Safer Fallback**: Filtered 4-byte SMC key codes directly via `classifySMCTempKeyCode(_:)` before allocating Swift strings (eliminating ~2,390 temp allocations per startup/wake), validated fallback sensor readings in `probeTempKeys`, and closed `Process` pipe handles explicitly in `ProcessRanking.swift`.
+- **Smoother Modular Codebase & UI Polish**: Split `SystemMetricsSampler.swift` into `SystemMetricsSampler.swift`, `NetworkMetricsSampler.swift`, and `HardwareMetricsSampler.swift`; eliminated the last `as!` in `SparklineView.swift` (`0` force casts / `try!` / `TODO`s in `Sources/`); stabilized `diskSpaceRow` and `cpuMetaRow` heights to prevent the first-open layout jump; refreshed `docs/assets/menubar-showcase.png` via `--render-showcase-png` and verified all 4 dashboard languages (`en`, `zh-Hans`, `zh-Hant`, `ja`).
+
+### 简体中文
+- **修复台式 Mac 整机功耗（`PSTR`）显示**：无内置电池的机型（Mac mini / Mac Studio / iMac）在展开「概览」面板时现可正常读取 `AppleSMC` 整机功耗 `PSTR`，同时保留电池服务 30 秒退避逻辑。
+- **SMC 键扫描零临时分配与兜底校验**：在 `discoverDynamicThermalKeys()` 中先用无分配的 `classifySMCTempKeyCode(_:)` 直接过滤 `UInt32` 键码再构造字符串，消除启动/唤醒时约 2390 次临时对象分配；`probeTempKeys` 增加初值有效性校验；`ProcessRanking.swift` 显式关闭管道句柄。
+- **进一步模块化与细节打磨**：将 `SystemMetricsSampler.swift` 拆分为 `SystemMetricsSampler`、`NetworkMetricsSampler`、`HardwareMetricsSampler` 三个职责清晰的文件；清除 `SparklineView.swift` 最后一处 `as!`（`Sources/` 实现零 `as!`/`try!`/`TODO`）；固定 `diskSpaceRow` 与 `cpuMetaRow` 占位高度消除首帧跳动；新增 `--render-showcase-png` 刷新首页状态栏展示图，并完成全部 4 语言（简/繁/英/日）面板视觉复核。
+
+---
+
 ## v1.3.7 — 2027-01-01
 
 ### English
