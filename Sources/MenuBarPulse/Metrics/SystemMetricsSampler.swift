@@ -234,7 +234,12 @@ final class SystemMetricsSampler {
             let batTemp = mask.includeBatteryTemp ? sampleBatteryTemperature(forceSlow: mask.forceSlowSensors, now: now) : nil
             var battery: BatterySnapshot
             if mask.includeBattery {
-                let raw = sampleBattery(forceSlow: mask.forceSlowSensors, includeSystemPower: mask.includeSystemPower, now: now)
+                let raw = sampleBattery(
+                    forceSlow: mask.forceSlowSensors,
+                    includeSystemPower: mask.includeSystemPower,
+                    acPowerDisplay: mask.acPowerDisplay,
+                    now: now
+                )
                 battery = BatterySnapshot(
                     isPresent: raw.isPresent,
                     watts: raw.watts,

@@ -206,6 +206,39 @@
 "settings.btn.reset_pos" = "位置リセット";
 "settings.btn.help" = "使い方";
 "settings.btn.sys_bar" = "システム設定";
+"settings.btn.reset_float" = "位置を戻す";
+
+"settings.module_styles" = "モジュール別スタイル";
+"settings.row.antihide" = "非表示防止";
+"settings.antihide.tooltip" = "メニューが長すぎる場合やノッチで隠れる場合に、自動（または常時）で最前面バーに表示します。";
+"settings.row.ac_power" = "AC待機時";
+"settings.row.cpu_style" = "CPU表示";
+"settings.row.gpu_style" = "GPU表示";
+"settings.row.net_style" = "通信表示";
+"settings.row.disk_style" = "I/O表示";
+
+"acpower.system" = "本体消費電力 (PSTR)";
+"acpower.dcin" = "アダプタ入力 (PDTR)";
+"acpower.status" = "状態文字 (待機/満充電)";
+
+"cpustyle.compact" = "ラベル + %";
+"cpustyle.bar_pct" = "バー + %";
+"cpustyle.user_sys" = "User / Sys";
+
+"gpustyle.compact" = "ラベル + %";
+"gpustyle.bar_pct" = "バー + %";
+
+"netstyle.up_down" = "↑ / ↓";
+"netstyle.down_only" = "下り";
+
+"diskstyle.rw" = "R / W";
+"diskstyle.combined" = "合計";
+
+"antihide.off.short" = "オフ";
+"antihide.auto.short" = "自動";
+"antihide.always.short" = "常時";
+
+"floating.tooltip" = "クリックで詳細 · ドラッグで移動 · ダブルクリックでリセット";
 
 "settings.general" = "一般";
 "settings.row.language" = "表示言語";

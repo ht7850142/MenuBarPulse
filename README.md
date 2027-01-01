@@ -10,7 +10,7 @@
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
 [![CI](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml)
-[![Bundle Size](https://img.shields.io/badge/Bundle-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![Bundle Size](https://img.shields.io/badge/Bundle-~860%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Permissions](https://img.shields.io/badge/Permissions-Zero-30D158)](#zero-permission-architecture)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -48,12 +48,12 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.10`):
+Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.4.0`):
 
 | Metric | Value |
 | :--- | :--- |
-| **App Bundle Size** | `812 KB` (executable `485 KB` + icon `268 KB` + 4 `.lproj` bundles) |
-| **Release Archive (`.zip`)** | `~497 KB` |
+| **App Bundle Size** | `860 KB` (executable `534 KB` + icon `268 KB` + 4 `.lproj` bundles) |
+| **Release Archive (`.zip`)** | `~514 KB` |
 | **Idle Memory (`footprint`)** | `~10–14 MB` (menu bar only); plateaus at `~23–40 MB` after opening the frosted-glass Dashboard + Settings* |
 | **App-Owned Swift Objects** | **`< 0.1 MB`** (`0 MB` long-run growth over hours; popover views release 30s after close) |
 | **Idle CPU Usage** | `0.0% – 0.4%` (pauses to `0%` on sleep / lock / display off) |
@@ -68,7 +68,7 @@ Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.10`):
 
 | Tool | Bundle Size | Typical Memory* | Permissions | Monitor + Collapser | 3rd-Party Deps | License |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MenuBarPulse** | **`812 KB`** | **`~10–14 MB`** idle (`~23–40 MB` post-dashboard) | **Zero** | **Yes (2-in-1)** | **Zero** | MIT |
+| **MenuBarPulse** | **`860 KB`** | **`~10–14 MB`** idle (`~23–40 MB` post-dashboard) | **Zero** | **Yes (2-in-1)** | **Zero** | MIT |
 | Stats | Larger suite | Higher (multi-module) | None / optional | Monitor only | Yes | MIT |
 | iStat Menus | Larger suite | Higher (helper daemon) | Optional / helper | Monitor only | Commercial | Proprietary |
 | Hidden Bar | Lightweight | Low | Zero | Collapser only | Minimal | MIT |
@@ -81,6 +81,14 @@ Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.10`):
 ## Features
 
 ### 1. Compact Menu Bar Monitor (Always Visible)
+- **Per-Module Customization** — Every major metric has its own display style in Settings:
+  - **Network**: `↑ / ↓` or compact `Down`-only (with `< 512 B/s` idle noise floor and primary-interface / all-physical scope).
+  - **Disk I/O**: `R / W` or compact `Total` combined speed.
+  - **CPU**: `Label + %`, vertical `Bar + %`, or `User / Sys` split (`U` / `S`).
+  - **GPU**: `Label + %` or vertical `Bar + %`.
+  - **Memory**: 8 styles (default 3-in-1 `Bar + Usage + Pressure`).
+  - **Battery & AC Idle**: 3 battery layouts plus configurable **AC Idle** readout (`System Power (PSTR)`, `Adapter Input (PDTR)`, or `Status Text (Hold/Full)`).
+- **Zero-Permission Anti-Hide Mode** — Choose `Off`, `Auto` (automatically pops up a draggable frosted-glass floating pill above windows if long app menus or the notch clip any status item, hiding again when space frees up), or `Float` (always-on-top draggable pill with status bar items removed). Double-click the pill to reset its position.
 - **Network Speed** — Real-time `↑ / ↓` throughput with `< 512 B/s` idle noise floor (prevents pointless redraws). Filter to **primary default-route interface** (with graceful fallback when routed through VPN `utun*`) or **all physical interfaces**.
 - **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile reading dynamic **`AppleSMC` core die sensors** (`Te*` E-cores + `Tp*`/`Tc*` P-cores, up to 10 active sensors, matching `macmon` within `< 1°C` — avoids the `IOHID PMU2` 10–15°C under-reading and skips `IOHIDEventSystemClient` on Apple Silicon; throttled every 4s).
 - **Memory & Pressure** — Activity Monitor formula (`App + Wired + Compressed`) merged with macOS kernel pressure (`100 - kern.memorystatus_level`, shown as `PR / XX%`) in one default **Bar + Usage + Pressure** tile (8 display styles available, including compact `Bar + Pressure % + Size`, `Bar + Usage % + Pressure %`, and `Bar + Percent + Size`).
@@ -145,7 +153,7 @@ Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.10`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.3.10-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.4.0-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -210,10 +218,10 @@ To build a versioned release archive with SHA-256 checksum:
 ```text
 Sources/MenuBarPulse/
 ├── App/         # main.swift, AppDelegate.swift, DebugCLI.swift (--probe / snapshots)
-├── Core/        # L10n.swift, Preferences.swift, GlobalHotKey.swift
+├── Core/        # L10n.swift, DisplaySettings.swift, Preferences.swift, GlobalHotKey.swift
 ├── Metrics/     # MetricsModels, MetricsFormatter, DeviceCounters, MetricsHistory, ProcessRanking, SystemMetricsSampler, NetworkMetricsSampler, HardwareMetricsSampler
 ├── Sensors/     # SMCPowerReader (AppleSMC), ThermalSensorReader (IOHID fallback), GPUMetricsReader
-├── StatusBar/   # BarCollapseManager, MonitorBarController, MonitorStatusTypes, MonitorStatusRenderer, MonitorModuleDrawing
+├── StatusBar/   # BarCollapseManager, FloatingMonitorPanel, MonitorBarController, MonitorModuleSpec, MonitorStatusTypes, MonitorStatusRenderer, MonitorModuleDrawing
 └── Dashboard/   # DashboardComponents, SparklineView, DashboardPopoverController, Overview/Settings sections
 ```
 

@@ -134,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let worker = MetricsWorker()
     private let globalHotKey = GlobalHotKey()
     private let barController = MonitorBarController()
+    private let floatingPanel = FloatingMonitorPanelController()
+    private var clippedTickStreak = 0
     private var hasBuiltInBattery: Bool { preferences.hasBattery }
 
     private lazy var popoverController = DashboardPopoverController(preferences: preferences)
@@ -163,6 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         worker.stop()
+        floatingPanel.hide()
         globalHotKey.invalidate()
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
@@ -200,8 +203,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             self.popoverController.reloadLocalization()
             self.barController.refreshTooltips()
+            self.floatingPanel.refreshLocalization()
             self.collapseManager.refreshLocalization()
             self.barController.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
+            self.floatingPanel.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
         }
         popoverController.onRequestTopProcesses = { [weak self] in
             self?.requestTopProcessesSample()
@@ -214,6 +219,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         popoverController.onResetPositions = { [weak self] in
             self?.resetStatusItemPositions()
+        }
+        popoverController.onResetFloatingPosition = { [weak self] in
+            guard let self else { return }
+            self.preferences.settings.floatingOriginX = nil
+            self.preferences.settings.floatingOriginY = nil
+            self.preferences.save()
+            self.floatingPanel.resetPosition()
         }
         popoverController.onOpenSystemMenuBarSettings = {
             if let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
@@ -297,7 +309,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         worker.updateMask(currentSampleMask())
         if popoverController.isOverviewShown && !pauseState.isPaused {
-            let mask = SampleMask.all(networkScope: preferences.settings.networkScope)
+            let mask = SampleMask.all(
+                networkScope: preferences.settings.networkScope,
+                acPowerDisplay: preferences.settings.acPowerDisplay
+            )
             worker.sampleOnce(mask: mask, onSample: sampleHandler())
         }
     }
@@ -307,7 +322,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         barController.onSelectItem = { [weak self] item in
             self?.popoverController.toggle(from: item)
         }
-        barController.syncModules(settings: preferences.settings, hasBattery: hasBuiltInBattery)
+        floatingPanel.onSelectView = { [weak self] view in
+            self?.popoverController.toggle(from: view)
+        }
+        floatingPanel.onMoveOrigin = { [weak self] origin in
+            guard let self else { return }
+            self.preferences.settings.floatingOriginX = Double(origin.x)
+            self.preferences.settings.floatingOriginY = Double(origin.y)
+            self.preferences.save()
+        }
+        floatingPanel.onResetOrigin = { [weak self] in
+            guard let self else { return }
+            self.preferences.settings.floatingOriginX = nil
+            self.preferences.settings.floatingOriginY = nil
+            self.preferences.save()
+        }
+        if preferences.settings.antiHideMode != .alwaysFloat {
+            barController.syncModules(settings: preferences.settings, hasBattery: hasBuiltInBattery)
+        }
 
         collapseManager = BarCollapseManager(
             isEnabled: preferences.settings.collapseEnabled,
@@ -331,10 +363,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - 定时采集与渲染
 
+    private func enabledVisualModules(settings: DisplaySettings) -> [MonitorModule] {
+        MonitorModule.visualOrder.filter { $0.isEnabled(settings: settings, hasBattery: hasBuiltInBattery) }
+    }
+
+    private func savedFloatingOrigin(settings: DisplaySettings) -> CGPoint? {
+        guard let x = settings.floatingOriginX, let y = settings.floatingOriginY else { return nil }
+        return CGPoint(x: x, y: y)
+    }
+
     private func currentSampleMask() -> SampleMask {
         let s = preferences.settings
         if popoverController.isOverviewShown {
-            return .menu(networkScope: s.networkScope)
+            return .menu(networkScope: s.networkScope, acPowerDisplay: s.acPowerDisplay)
         }
         return SampleMask(
             includeCPU: s.showCPU,
@@ -352,15 +393,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             includeBatteryTemp: s.showBatteryTemp && hasBuiltInBattery,
             includeMemoryDetails: false,
             includeLocalIP: false,
-            networkScope: s.networkScope
+            networkScope: s.networkScope,
+            acPowerDisplay: s.acPowerDisplay
         )
     }
 
     private func applySettingsAndRefresh(restartTimer: Bool) {
         let settings = preferences.settings
+        let visibleModules = enabledVisualModules(settings: settings)
 
-        barController.syncModules(settings: settings, hasBattery: hasBuiltInBattery)
-        barController.render(snapshot: latestSnapshot, settings: settings, force: true)
+        if settings.antiHideMode == .alwaysFloat && !visibleModules.isEmpty {
+            clippedTickStreak = 0
+            barController.invalidateAll()
+            floatingPanel.show(
+                modules: visibleModules,
+                snapshot: latestSnapshot,
+                settings: settings,
+                savedOrigin: savedFloatingOrigin(settings: settings)
+            )
+        } else {
+            barController.syncModules(settings: settings, hasBattery: hasBuiltInBattery)
+            barController.render(snapshot: latestSnapshot, settings: settings, force: true)
+            if settings.antiHideMode == .off || visibleModules.isEmpty {
+                clippedTickStreak = 0
+                floatingPanel.hide()
+            } else if floatingPanel.isShown {
+                floatingPanel.sync(
+                    modules: visibleModules,
+                    snapshot: latestSnapshot,
+                    settings: settings,
+                    savedOrigin: savedFloatingOrigin(settings: settings)
+                )
+            }
+        }
 
         collapseManager.setEnabled(settings.collapseEnabled)
         collapseManager.updateConfiguration(
@@ -432,7 +497,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let generation = pauseState.isPaused ? nil : samplingGeneration
         guard let snapshot = pendingSamples.drain(generation: generation, into: &history) else { return }
         latestSnapshot = snapshot
-        barController.render(snapshot: snapshot, settings: preferences.settings)
+        let s = preferences.settings
+        if s.antiHideMode != .alwaysFloat {
+            barController.render(snapshot: snapshot, settings: s)
+        }
+        if s.antiHideMode == .alwaysFloat {
+            floatingPanel.render(snapshot: snapshot, settings: s)
+        } else if s.antiHideMode == .autoFloat && !pauseState.isPaused && !popoverController.isShown {
+            let modules = enabledVisualModules(settings: s)
+            if !modules.isEmpty && barController.isAnyActiveSlotClipped() {
+                clippedTickStreak += 1
+                if clippedTickStreak >= 2 {
+                    if floatingPanel.isShown {
+                        floatingPanel.render(snapshot: snapshot, settings: s)
+                    } else {
+                        floatingPanel.show(
+                            modules: modules,
+                            snapshot: snapshot,
+                            settings: s,
+                            savedOrigin: savedFloatingOrigin(settings: s)
+                        )
+                    }
+                }
+            } else {
+                clippedTickStreak = 0
+                if floatingPanel.isShown {
+                    floatingPanel.hide()
+                }
+            }
+        }
         if popoverController.isShown {
             popoverController.update(snapshot: snapshot, history: history, isCollapsed: collapseManager.isCollapsed)
         }
@@ -512,7 +605,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 self.collapseManager.handleScreenParametersChanged()
+                self.floatingPanel.handleScreenParametersChanged()
                 self.barController.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
+                self.floatingPanel.render(snapshot: self.latestSnapshot, settings: self.preferences.settings, force: true)
             }
         }
 

@@ -251,7 +251,7 @@ extension DashboardPopoverController {
             }
             batteryIconView?.contentTintColor = iconColor
             setText(batteryTitleLabel, "\(bat.capacityPercent)% · \(stateText)")
-            setText(batteryWattsLabel, MetricsFormatter.formatCompactWatts(bat))
+            setText(batteryWattsLabel, MetricsFormatter.formatCompactWatts(bat, acPowerDisplay: s.acPowerDisplay))
             if bat.isCharging {
                 batteryWattsLabel?.textColor = .systemGreen
                 batteryTitleLabel?.textColor = .labelColor

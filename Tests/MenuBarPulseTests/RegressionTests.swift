@@ -293,11 +293,11 @@ typealias Sampler = SystemMetricsSampler
     let lowNet = NetworkSnapshot(uploadBytesPerSec: 120, downloadBytesPerSec: 511, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: [])
     let lowSnap = MetricsSnapshot(cpu: .empty, memory: .empty, network: lowNet, disk: .empty, battery: .empty)
     let lowModel = MonitorStatusRenderer.makeModuleModel(.network, snapshot: lowSnap, settings: settings)
-    #expect(lowModel.content == .network(up: "0 B", down: "0 B", unit: .bytes))
+    #expect(lowModel.content == .network(style: .upDown, up: "0 B", down: "0 B", unit: .bytes))
     let realNet = NetworkSnapshot(uploadBytesPerSec: 512, downloadBytesPerSec: 2048, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: [])
     let realSnap = MetricsSnapshot(cpu: .empty, memory: .empty, network: realNet, disk: .empty, battery: .empty)
     let realModel = MonitorStatusRenderer.makeModuleModel(.network, snapshot: realSnap, settings: settings)
-    #expect(realModel.content == .network(up: "512B", down: "2.0K", unit: .bytes))
+    #expect(realModel.content == .network(style: .upDown, up: "512B", down: "2.0K", unit: .bytes))
 }
 
 @Test func metricsHistoryRingBufferAndDedup() {
@@ -452,7 +452,7 @@ typealias Sampler = SystemMetricsSampler
     )
     let warnModel = MonitorStatusRenderer.makeModuleModel(.gpu, snapshot: orangeSnap, settings: settings)
     #expect(warnModel.alertTier == 2)
-    #expect(warnModel.content == .gpu(usageText: "78%"))
+    #expect(warnModel.content == .gpu(style: .compact, usageText: "78%", percent: 0))
     #expect(MonitorStatusRenderer.makeModuleModel(.cpuTemp, snapshot: orangeSnap, settings: settings).alertTier == 3)
     #expect(MonitorStatusRenderer.makeModuleModel(.memory, snapshot: orangeSnap, settings: settings).alertTier == 1)
     #expect(MonitorStatusRenderer.makeModuleModel(.gpuTemp, snapshot: orangeSnap, settings: settings).alertTier == 2)

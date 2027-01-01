@@ -186,4 +186,192 @@ import Testing
     #expect(MetricsFormatter.formatCompactWatts(bat(watts: 38.2, systemWatts: 14.0, isCharging: true)) == "+38W")
     #expect(MetricsFormatter.formatCompactWatts(bat(watts: -8.34, systemWatts: 8.5, external: false)) == "-8.3W")
     #expect(MetricsFormatter.formatCompactWatts(bat(watts: -4.2, systemWatts: 34.0, isCharging: false, external: true)) == "-4.2W")
+
+    // Configurable AC idle display modes
+    let acBoth = bat(systemWatts: 6.36, dcInWatts: 10.12)
+    #expect(MetricsFormatter.formatCompactWatts(acBoth, acPowerDisplay: .systemWatts) == "6.4W")
+    #expect(MetricsFormatter.formatCompactWatts(acBoth, acPowerDisplay: .dcInWatts) == "10W")
+    #expect(MetricsFormatter.formatCompactWatts(acBoth, acPowerDisplay: .statusText) == L10n.tr("battery.hold"))
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: 6.36, dcInWatts: 10.12, full: true), acPowerDisplay: .statusText) == L10n.tr("battery.full"))
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: 7.4, dcInWatts: nil), acPowerDisplay: .dcInWatts) == "7.4W")
+}
+
+@Test @MainActor func monitorModuleSpecCompletenessAndDefaults() throws {
+    let prefKeys = MonitorModule.allCases.map(\.spec.prefKey)
+    #expect(Set(prefKeys).count == MonitorModule.allCases.count)
+    for module in MonitorModule.allCases {
+        let meta = module.spec
+        #expect(meta.module == module)
+        #expect(!meta.prefKey.isEmpty)
+        #expect(L10n.tr(meta.titleKey) != meta.titleKey)
+    }
+
+    let suite = "local.MenuBarPulse.spec." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(prefs.settings.usesDefaultMonitors)
+    for module in MonitorModule.allCases {
+        #expect(prefs.settings[keyPath: module.spec.visibility] == module.spec.defaultEnabled)
+    }
+    prefs.settings.showDiskIO = true
+    prefs.settings.showGPU = true
+    #expect(!prefs.settings.usesDefaultMonitors)
+    prefs.settings.restoreDefaultMonitors()
+    #expect(prefs.settings.usesDefaultMonitors)
+}
+
+@Test @MainActor func perModuleStylesPreferencesAndIncrementalParity() throws {
+    let suite = "local.MenuBarPulse.styles." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let prefs = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(prefs.settings.acPowerDisplay == .systemWatts)
+    #expect(prefs.settings.cpuStyle == .compact)
+    #expect(prefs.settings.gpuStyle == .compact)
+    #expect(prefs.settings.networkStyle == .upDown)
+    #expect(prefs.settings.diskStyle == .readWrite)
+    #expect(prefs.settings.antiHideMode == .off)
+
+    // Verify persistence and nil origin removal
+    prefs.settings.acPowerDisplay = .dcInWatts
+    prefs.settings.cpuStyle = .userSystem
+    prefs.settings.gpuStyle = .barAndPercent
+    prefs.settings.networkStyle = .downOnly
+    prefs.settings.diskStyle = .combined
+    prefs.settings.antiHideMode = .autoFloat
+    prefs.settings.floatingOriginX = 1120.5
+    prefs.settings.floatingOriginY = 890.0
+    prefs.save()
+
+    let restored = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(restored.settings.acPowerDisplay == .dcInWatts)
+    #expect(restored.settings.cpuStyle == .userSystem)
+    #expect(restored.settings.gpuStyle == .barAndPercent)
+    #expect(restored.settings.networkStyle == .downOnly)
+    #expect(restored.settings.diskStyle == .combined)
+    #expect(restored.settings.antiHideMode == .autoFloat)
+    #expect(restored.settings.floatingOriginX == 1120.5)
+    #expect(restored.settings.floatingOriginY == 890.0)
+
+    restored.settings.floatingOriginX = nil
+    restored.settings.floatingOriginY = nil
+    restored.save()
+    #expect(defaults.object(forKey: "mbp.floatingOriginX") == nil)
+    #expect(defaults.object(forKey: "mbp.floatingOriginY") == nil)
+
+    // Verify v5 -> v6 migration preserves existing values
+    defaults.set(5, forKey: "mbp.prefsVersion")
+    defaults.set(MemoryStyle.barPercentAndBytes.rawValue, forKey: "mbp.memoryStyle")
+    let migrated = PreferencesStore(defaults: defaults, hasBattery: true)
+    #expect(migrated.settings.memoryStyle == .barPercentAndBytes)
+    #expect(migrated.settings.cpuStyle == .userSystem)
+    #expect(defaults.integer(forKey: "mbp.prefsVersion") == 6)
+
+    // Width checks
+    var s = prefs.settings
+    s.appearanceStyle = .monochrome
+    s.networkStyle = .downOnly
+    s.diskStyle = .combined
+    s.cpuStyle = .barAndPercent
+    s.gpuStyle = .barAndPercent
+    #expect(MonitorStatusRenderer.moduleContentWidth(.network, settings: s) == 28.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.disk, settings: s) == 29.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.cpu, settings: s) == 31.0)
+    #expect(MonitorStatusRenderer.moduleContentWidth(.gpu, settings: s) == 31.0)
+    s.cpuStyle = .userSystem
+    #expect(MonitorStatusRenderer.moduleContentWidth(.cpu, settings: s) == 32.0)
+
+    // Pixel-exact incremental parity across all new styles
+    func pixels(_ image: NSImage, scale: CGFloat) throws -> Data {
+        let w = Int(image.size.width * scale)
+        let h = Int(image.size.height * scale)
+        let rep = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: w * 4, bitsPerPixel: 32
+        ))
+        rep.size = image.size
+        let ctx = try #require(NSGraphicsContext(bitmapImageRep: rep))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = ctx
+        let rect = NSRect(origin: .zero, size: image.size)
+        ctx.cgContext.clear(rect)
+        image.draw(in: rect)
+        ctx.flushGraphics()
+        return Data(bytes: try #require(rep.bitmapData), count: rep.bytesPerRow * h)
+    }
+
+    let modules: [MonitorModule] = [.network, .disk, .cpu, .gpu]
+    let renderer = MonitorStatusRenderer.SlotRenderer(modules: modules)
+    let styleCombos: [(NetworkStyle, DiskStyle, CPUStyle, GPUStyle)] = [
+        (.downOnly, .combined, .barAndPercent, .barAndPercent),
+        (.upDown, .readWrite, .userSystem, .compact)
+    ]
+    for (ns, ds, cs, gs) in styleCombos {
+        s.networkStyle = ns
+        s.diskStyle = ds
+        s.cpuStyle = cs
+        s.gpuStyle = gs
+        for pct in [12, 85] {
+            let snap = MetricsSnapshot(
+                cpu: CPUSnapshot(totalRatio: Double(pct) / 100.0, userRatio: Double(pct) * 0.7 / 100.0, systemRatio: Double(pct) * 0.3 / 100.0, temperatureCelsius: 45, peakTemperatureCelsius: 50, sensorCount: 10),
+                memory: .empty,
+                network: NetworkSnapshot(uploadBytesPerSec: Double(pct) * 1024, downloadBytesPerSec: Double(pct) * 4096, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
+                disk: DiskIOSnapshot(readBytesPerSec: Double(pct) * 8192, writeBytesPerSec: Double(pct) * 2048, sessionReadBytes: 0, sessionWriteBytes: 0),
+                battery: .empty,
+                gpu: GPUSnapshot(isAvailable: true, utilizationRatio: Double(pct) / 100.0, rendererRatio: 0.2, tilerRatio: 0.1, inUseMemoryBytes: nil, modelName: "M5")
+            )
+            let frame = try #require(renderer.updatedImage(snapshot: snap, settings: s, scale: 2, mixedScales: false))
+            let model = MonitorStatusRenderer.makeSlotModel(modules: modules, snapshot: snap, settings: s)
+            let full = MonitorStatusRenderer.renderSlot(modules: modules, model: model, settings: s, scale: 2)
+            #expect(try pixels(frame, scale: 2) == pixels(full, scale: 2))
+        }
+    }
+}
+
+@Test func statusItemClippingAndFloatingClamp() {
+    let screen = NSRect(x: 0, y: 0, width: 1470, height: 956)
+    let auxRight = NSRect(x: 824.5, y: 924, width: 645.5, height: 32)
+
+    // Visible inside auxiliaryTopRightArea -> not clipped
+    #expect(!MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 1100, y: 924, width: 222, height: 32),
+        isVisible: true, isOccluded: false, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    // Hidden / occluded / zero-width / offscreen -> clipped
+    #expect(MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 1100, y: 924, width: 222, height: 32),
+        isVisible: false, isOccluded: false, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    #expect(MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 1100, y: 924, width: 222, height: 32),
+        isVisible: true, isOccluded: true, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    #expect(MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 1100, y: 924, width: 0, height: 32),
+        isVisible: true, isOccluded: false, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    #expect(MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 2000, y: 924, width: 222, height: 32),
+        isVisible: true, isOccluded: false, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    // Pushed behind notch -> clipped
+    #expect(MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 780, y: 924, width: 222, height: 32),
+        isVisible: true, isOccluded: false, screenFrame: screen, auxiliaryTopRight: auxRight
+    ))
+    // Non-notched display -> not clipped if visible on screen
+    #expect(!MonitorBarController.isStatusItemClipped(
+        frame: NSRect(x: 780, y: 924, width: 222, height: 32),
+        isVisible: true, isOccluded: false, screenFrame: screen, auxiliaryTopRight: nil
+    ))
+
+    // Floating origin clamping
+    let size = NSSize(width: 234, height: 26)
+    #expect(FloatingMonitorPanelController.clampedOrigin(CGPoint(x: -50, y: 2000), size: size, in: screen) == CGPoint(x: 0, y: 930))
+    #expect(FloatingMonitorPanelController.clampedOrigin(CGPoint(x: 2000, y: -10), size: size, in: screen) == CGPoint(x: 1236, y: 0))
+    #expect(FloatingMonitorPanelController.clampedOrigin(CGPoint(x: 500, y: 500), size: size, in: screen) == CGPoint(x: 500, y: 500))
 }

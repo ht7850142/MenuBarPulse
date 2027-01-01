@@ -206,6 +206,39 @@
 "settings.btn.reset_pos" = "Reset Pos";
 "settings.btn.help" = "Guide";
 "settings.btn.sys_bar" = "System Bar";
+"settings.btn.reset_float" = "Reset Pill";
+
+"settings.module_styles" = "Module Styles";
+"settings.row.antihide" = "Anti-Hide";
+"settings.antihide.tooltip" = "Automatically or always float the monitor bar above windows so long menus or the notch never hide it.";
+"settings.row.ac_power" = "AC Idle";
+"settings.row.cpu_style" = "CPU Style";
+"settings.row.gpu_style" = "GPU Style";
+"settings.row.net_style" = "Net Style";
+"settings.row.disk_style" = "Disk Style";
+
+"acpower.system" = "System Power (PSTR)";
+"acpower.dcin" = "Adapter Input (PDTR)";
+"acpower.status" = "Status Text (Hold/Full)";
+
+"cpustyle.compact" = "Label + %";
+"cpustyle.bar_pct" = "Bar + %";
+"cpustyle.user_sys" = "User / Sys";
+
+"gpustyle.compact" = "Label + %";
+"gpustyle.bar_pct" = "Bar + %";
+
+"netstyle.up_down" = "↑ / ↓";
+"netstyle.down_only" = "Down";
+
+"diskstyle.rw" = "R / W";
+"diskstyle.combined" = "Total";
+
+"antihide.off.short" = "Off";
+"antihide.auto.short" = "Auto";
+"antihide.always.short" = "Float";
+
+"floating.tooltip" = "Click to open dashboard · Drag to move · Double-click to reset";
 
 "settings.general" = "General";
 "settings.row.language" = "Language";

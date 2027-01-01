@@ -76,6 +76,44 @@ final class MonitorBarController {
         }
     }
 
+    nonisolated static func isStatusItemClipped(
+        frame: NSRect,
+        isVisible: Bool,
+        isOccluded: Bool,
+        screenFrame: NSRect?,
+        auxiliaryTopRight: NSRect?
+    ) -> Bool {
+        guard isVisible, !isOccluded, frame.width >= 2.0, frame.height >= 2.0 else {
+            return true
+        }
+        if let screenFrame, !frame.intersects(screenFrame) {
+            return true
+        }
+        if let auxiliaryTopRight, auxiliaryTopRight.width > 0, frame.minX < auxiliaryTopRight.minX - 4.0 {
+            return true
+        }
+        return false
+    }
+
+    func isAnyActiveSlotClipped() -> Bool {
+        guard !items.isEmpty else { return false }
+        for item in items.values {
+            guard let window = item.button?.window else { return true }
+            let screen = window.screen ?? NSScreen.main
+            let isOccluded = !window.occlusionState.contains(.visible)
+            if Self.isStatusItemClipped(
+                frame: window.frame,
+                isVisible: window.isVisible,
+                isOccluded: isOccluded,
+                screenFrame: screen?.frame,
+                auxiliaryTopRight: screen?.auxiliaryTopRightArea
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
     func resetPositions(settings: DisplaySettings, hasBattery: Bool) {
         var keys: [String] = []
         for slot in MonitorSlot.allCases {

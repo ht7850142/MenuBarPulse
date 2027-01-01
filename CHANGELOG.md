@@ -1,5 +1,31 @@
 # Changelog / 更新日志
 
+## v1.4.0 — 2027-01-01
+
+### English
+- **Modular Single-Source-of-Truth Architecture**: Split display enums and `DisplaySettings` into `Core/DisplaySettings.swift` and added `StatusBar/MonitorModuleSpec.swift` so module visibility keys, localized titles, defaults, and battery requirements live in one place. `PreferencesStore` (`v5 → v6`, preserving all existing user values) and `DashboardSettingsSection` now iterate `MonitorModule.allCases` cleanly with zero string keys.
+- **Per-Module Customization**: Added independent style controls inside a dedicated **Module Styles** card:
+  - **AC Idle Power**: `System Power (PSTR)`, `Adapter Input (PDTR)`, or `Status Text (Hold/Full)` (`.statusText` skips extra SMC calls completely).
+  - **CPU Style**: `Label + %`, vertical `Bar + %`, or `User / Sys` split.
+  - **GPU Style**: `Label + %` or vertical `Bar + %`.
+  - **Network Style**: `↑ / ↓` or compact `Down`-only.
+  - **Disk Style**: `R / W` or compact `Total` combined speed.
+- **Zero-Permission Anti-Hide Mode (`FloatingMonitorPanel`)**: Added `Off` / `Auto` / `Float` modes in Settings. In `Auto`, `MonitorBarController.isAnyActiveSlotClipped()` detects menu-bar overflow or notch clipping and automatically shows a draggable, double-click-to-reset translucent floating pill above windows (releasing all panel memory when hidden or `Off`). In `Float`, status bar items are removed and monitoring stays always-on-top.
+- **4-Language Parity & Verification**: Added 25 identical keys across `en`, `zh-Hans`, `zh-Hant`, and `ja`, refreshed EN/ZH dashboard previews, and expanded unit tests (`53` Debug / `51` Release tests passing).
+
+### 简体中文
+- **模块化单一数据源重构**：拆分 `Core/DisplaySettings.swift`，新增 `StatusBar/MonitorModuleSpec.swift` 统一管理 10 个模块的配置键、标题键、默认开关与电池依赖。`PreferencesStore`（`v5 → v6` 无损保留现有配置）与设置页开关网格均直接遍历 `MonitorModule.allCases`，彻底消除重复硬编码。
+- **分模块自定义样式**：设置页新增「分模块样式」卡片，所有模块均可独立定制：
+  - **插电暂停口径**：`整机功率 (PSTR)`、`电源输入 (PDTR)` 或 `状态文字 (暂停/满电)`（选择状态文字时完全跳过额外 SMC 查询）。
+  - **CPU 样式**：`标签 + 百分比`、竖向 `进度条 + 百分比` 或 `用户 / 系统` 拆分。
+  - **GPU 样式**：`标签 + 百分比` 或竖向 `进度条 + 百分比`。
+  - **网速样式**：`↑ / ↓` 双行或紧凑 `仅下行`。
+  - **磁盘样式**：`读 / 写` 双行或紧凑 `合计` 速率。
+- **零权限防隐藏模式（`FloatingMonitorPanel`）**：新增 `关闭` / `自动悬浮` / `始终悬浮` 三档。`自动悬浮` 在菜单标题过长或刘海遮挡状态栏项时自动弹出可拖动、双击复位的置顶毛玻璃悬浮条（隐藏时完全释放内存）；`始终悬浮` 则移除状态栏项保持全程可见。
+- **全语言对齐与测试扩充**：4 种语言同步新增 25 组词条，刷新中英文仪表盘预览图，并扩充至 Debug `53` 项 / Release `51` 项测试全部通过。
+
+---
+
 ## v1.3.10 — 2027-01-01
 
 ### English

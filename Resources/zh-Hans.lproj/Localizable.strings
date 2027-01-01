@@ -206,6 +206,39 @@
 "settings.btn.reset_pos" = "重置位置";
 "settings.btn.help" = "用法说明";
 "settings.btn.sys_bar" = "系统菜单栏";
+"settings.btn.reset_float" = "复位悬浮条";
+
+"settings.module_styles" = "分模块样式";
+"settings.row.antihide" = "防隐藏模式";
+"settings.antihide.tooltip" = "当菜单标题过长或被刘海遮挡时自动（或始终）以置顶悬浮条显示，确保监控绝不丢失。";
+"settings.row.ac_power" = "插电暂停";
+"settings.row.cpu_style" = "CPU 样式";
+"settings.row.gpu_style" = "GPU 样式";
+"settings.row.net_style" = "网速样式";
+"settings.row.disk_style" = "磁盘样式";
+
+"acpower.system" = "整机功率 (PSTR)";
+"acpower.dcin" = "电源输入 (PDTR)";
+"acpower.status" = "状态文字 (暂停/满电)";
+
+"cpustyle.compact" = "标签 + 百分比";
+"cpustyle.bar_pct" = "进度条 + 百分比";
+"cpustyle.user_sys" = "用户 / 系统";
+
+"gpustyle.compact" = "标签 + 百分比";
+"gpustyle.bar_pct" = "进度条 + 百分比";
+
+"netstyle.up_down" = "↑ / ↓";
+"netstyle.down_only" = "仅下行";
+
+"diskstyle.rw" = "读 / 写";
+"diskstyle.combined" = "合计";
+
+"antihide.off.short" = "关闭";
+"antihide.auto.short" = "自动悬浮";
+"antihide.always.short" = "始终悬浮";
+
+"floating.tooltip" = "单击打开仪表盘 · 拖动调整位置 · 双击复位";
 
 "settings.general" = "通用";
 "settings.row.language" = "界面语言";

@@ -19,14 +19,15 @@ struct SampleMask: Sendable {
     var includeLocalIP = false
     var includePopoverDetails = false
     var networkScope: NetworkScope = .primary
+    var acPowerDisplay: ACPowerDisplay = .systemWatts
 
-    static func menu(networkScope: NetworkScope = .primary) -> SampleMask {
-        var value = all(networkScope: networkScope)
+    static func menu(networkScope: NetworkScope = .primary, acPowerDisplay: ACPowerDisplay = .systemWatts) -> SampleMask {
+        var value = all(networkScope: networkScope, acPowerDisplay: acPowerDisplay)
         value.forceSlowSensors = false
         return value
     }
 
-    static func all(networkScope: NetworkScope = .primary) -> SampleMask {
+    static func all(networkScope: NetworkScope = .primary, acPowerDisplay: ACPowerDisplay = .systemWatts) -> SampleMask {
         SampleMask(
             includeCPU: true,
             includeCPUTemp: true,
@@ -44,7 +45,8 @@ struct SampleMask: Sendable {
             includeMemoryDetails: true,
             includeLocalIP: true,
             includePopoverDetails: true,
-            networkScope: networkScope
+            networkScope: networkScope,
+            acPowerDisplay: acPowerDisplay
         )
     }
 

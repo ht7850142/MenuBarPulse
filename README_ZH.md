@@ -10,7 +10,7 @@
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
 [![CI](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml)
-[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~860%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![权限要求](https://img.shields.io/badge/%E6%9D%83%E9%99%90-%E9%9B%B6%E6%9D%83%E9%99%90-30D158)](#零权限架构与底层-api)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -48,12 +48,12 @@
 
 ## 实测表现
 
-在 Apple M5（`macOS 27.3.1`，Release `v1.3.10`）上的实测数据：
+在 Apple M5（`macOS 27.3.1`，Release `v1.4.0`）上的实测数据：
 
 | 指标 | 实测值 |
 | :--- | :--- |
-| **应用整包体积** | `812 KB`（可执行文件 `485 KB` + 图标 `268 KB` + 4 语言包） |
-| **发布压缩包（`.zip`）** | 约 `497 KB` |
+| **应用整包体积** | `860 KB`（可执行文件 `534 KB` + 图标 `268 KB` + 4 语言包） |
+| **发布压缩包（`.zip`）** | 约 `514 KB` |
 | **常驻内存（`footprint`）** | 仅状态栏闲置 **`~10–14 MB`**；点开毛玻璃「概览 / 设置」面板后封顶于 **`~23–40 MB`** 平台期* |
 | **业务代码自身内存** | **`< 0.1 MB`**（连续运行数小时 `0 MB` 增长；面板关闭 30 秒后释放视图） |
 | **闲置 CPU 占用** | `0.0% – 0.4%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
@@ -68,7 +68,7 @@
 
 | 工具 | 包体积 | 典型内存* | 系统权限 | 监控 + 折叠二合一 | 第三方依赖 | 开源协议 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **MenuBarPulse** | **`812 KB`** | **`~10–14 MB`** 闲置（打开面板后 `~23–40 MB`） | **零权限** | **支持（二合一）** | **零依赖** | MIT |
+| **MenuBarPulse** | **`860 KB`** | **`~10–14 MB`** 闲置（打开面板后 `~23–40 MB`） | **零权限** | **支持（二合一）** | **零依赖** | MIT |
 | Stats | 较大套件 | 较高（多模块） | 无 / 可选 | 仅监控 | 有 | MIT |
 | iStat Menus | 较大套件 | 较高（含后台守护） | 可选 / 辅助进程 | 仅监控 | 商业闭源 | 专有 |
 | Hidden Bar | 轻量 | 较低 | 零权限 | 仅折叠 | 极少 | MIT |
@@ -81,6 +81,14 @@
 ## 核心特性
 
 ### 1. 超紧凑状态栏监控（始终常驻）
+- **分模块自定义样式** — 每个核心监控模块均可在设置页独立配置显示风格：
+  - **网速**：`↑ / ↓` 双行或紧凑 `仅下行`（带 `< 512 B/s` 底噪归零与主网卡 / 全部物理网卡切换）。
+  - **磁盘读写**：`读 / 写` 双行或紧凑 `合计` 总速率。
+  - **CPU**：`标签 + 百分比`、竖向 `进度条 + 百分比` 或 `用户 / 系统`（`U` / `S`）拆分。
+  - **GPU**：`标签 + 百分比` 或竖向 `进度条 + 百分比`。
+  - **内存**：8 种样式（默认三合一 `进度条 + 占用 + 压力`）。
+  - **电池与插电暂停**：3 种电池样式，且可自由切换**插电暂停**功率口径（`整机功率 (PSTR)`、`电源输入 (PDTR)` 或 `状态文字 (暂停/满电)`）。
+- **零权限防隐藏模式** — 支持 `关闭`、`自动悬浮`（检测到菜单标题过长或刘海遮挡状态栏项时自动弹出可拖动置顶毛玻璃悬浮条，空间恢复后自动隐藏并释放内存）与 `始终悬浮`（移除状态栏项，全程置顶显示）。双击悬浮条即可复位位置。
 - **实时网速** — 双行 `↑ / ↓` 等宽数字，自带 `< 512 B/s` 底噪归零防止无效重绘；支持**仅主网卡（默认路由，VPN `utun*` 自动回退物理网卡）**或**全部物理网卡**统计。
 - **CPU 占用（`CPU`）与独立 CPU 温度（`CPU T`）** — `CPU` 采用与 `GPU` 完全一致的干净双行排版，温度拆分为独立模块，动态扫描 **`AppleSMC` 核心 die 传感器**（`Te*` 能效核 + `Tp*`/`Tc*` 性能核，最多 10 个活跃核传感器，与 `macmon` 误差 `< 1°C`——主动规避 `IOHID PMU2` 偏低 10–15°C 问题，且在 Apple Silicon 上完全不初始化 `IOHIDEventSystemClient`；4 秒节流）。
 - **内存与压力** — 对齐活动监视器口径（`App + 联动 + 压缩`），默认将占用与 macOS 内核压力（`100 - kern.memorystatus_level`，以 `PR / XX%` 紧贴展示）合并为单个**进度条 + 占用 + 压力**模块，共提供 8 种样式（含紧凑的「进度条 + 压力% + 大小」「进度条 + 占用% + 压力%」「进度条 + 百分比 + 大小」）。
@@ -145,7 +153,7 @@
 
 ### 方式一：直接下载发布包（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.10-macos.zip`。
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.4.0-macos.zip`。
 2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
 3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
 
@@ -210,10 +218,10 @@ cd MenuBarPulse
 ```text
 Sources/MenuBarPulse/
 ├── App/         # main.swift、AppDelegate.swift、DebugCLI.swift（--probe / 无头预览）
-├── Core/        # L10n.swift、Preferences.swift、GlobalHotKey.swift
+├── Core/        # L10n.swift、DisplaySettings.swift、Preferences.swift、GlobalHotKey.swift
 ├── Metrics/     # MetricsModels、MetricsFormatter、DeviceCounters、MetricsHistory、ProcessRanking、SystemMetricsSampler、NetworkMetricsSampler、HardwareMetricsSampler
 ├── Sensors/     # SMCPowerReader（AppleSMC）、ThermalSensorReader（IOHID 兜底）、GPUMetricsReader
-├── StatusBar/   # BarCollapseManager、MonitorBarController、MonitorStatusTypes、MonitorStatusRenderer、MonitorModuleDrawing
+├── StatusBar/   # BarCollapseManager、FloatingMonitorPanel、MonitorBarController、MonitorModuleSpec、MonitorStatusTypes、MonitorStatusRenderer、MonitorModuleDrawing
 └── Dashboard/   # DashboardComponents、SparklineView、DashboardPopoverController、Overview / Settings 分区
 ```
 

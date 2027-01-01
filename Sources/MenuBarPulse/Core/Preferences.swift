@@ -1,239 +1,28 @@
 import Foundation
 import ServiceManagement
 
-/// 状态栏排布方式
-enum BarLayoutMode: String, CaseIterable, Sendable {
-    case merged
-    case dual
-    case split
-
-    var title: String {
-        switch self {
-        case .merged: return L10n.tr("layout.merged")
-        case .dual: return L10n.tr("layout.dual")
-        case .split: return L10n.tr("layout.split")
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .merged: return L10n.tr("layout.merged.short")
-        case .dual: return L10n.tr("layout.dual.short")
-        case .split: return L10n.tr("layout.split.short")
-        }
-    }
-}
-
-/// 内存指标在状态栏中的展示形式
-enum MemoryStyle: String, CaseIterable, Sendable {
-    case barUsageAndPressure
-    case barPressureAndBytes
-    case barPercentAndPressure
-    case barPercentAndBytes
-    case barAndPercentage
-    case percentage
-    case pressure
-    case usedBytes
-
-    var title: String {
-        switch self {
-        case .barUsageAndPressure: return L10n.tr("memstyle.bar_usage_pressure")
-        case .barPressureAndBytes: return L10n.tr("memstyle.bar_pressure_bytes")
-        case .barPercentAndPressure: return L10n.tr("memstyle.bar_pct_pressure")
-        case .barPercentAndBytes: return L10n.tr("memstyle.bar_pct_bytes")
-        case .barAndPercentage: return L10n.tr("memstyle.bar_pct")
-        case .percentage: return L10n.tr("memstyle.pct")
-        case .pressure: return L10n.tr("memstyle.pressure")
-        case .usedBytes: return L10n.tr("memstyle.bytes")
-        }
-    }
-}
-
-/// 电池指标在状态栏中的展示形式（可替代系统电池图标）
-enum BatteryStyle: String, CaseIterable, Sendable {
-    case percentAndPower
-    case iconAndPercent
-    case powerOnly
-
-    var title: String {
-        switch self {
-        case .percentAndPower: return L10n.tr("batstyle.pct_power")
-        case .iconAndPercent: return L10n.tr("batstyle.icon_pct")
-        case .powerOnly: return L10n.tr("batstyle.power_only")
-        }
-    }
-}
-
-/// 网速单位制式
-enum SpeedUnit: String, CaseIterable, Sendable {
-    case bytes
-    case bits
-
-    var title: String {
-        switch self {
-        case .bytes: return L10n.tr("speed.bytes")
-        case .bits: return L10n.tr("speed.bits")
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .bytes: return L10n.tr("speed.bytes.short")
-        case .bits: return L10n.tr("speed.bits.short")
-        }
-    }
-}
-
-/// 温度单位制式
-enum TemperatureUnit: String, CaseIterable, Sendable {
-    case celsius
-    case fahrenheit
-
-    var title: String {
-        switch self {
-        case .celsius: return L10n.tr("temp.celsius")
-        case .fahrenheit: return L10n.tr("temp.fahrenheit")
-        }
-    }
-}
-
-/// 状态栏外观着色策略
-enum AppearanceStyle: String, CaseIterable, Sendable {
-    case monochrome
-    case pressureColor
-
-    var title: String {
-        switch self {
-        case .monochrome: return L10n.tr("appearance.mono")
-        case .pressureColor: return L10n.tr("appearance.pressure")
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .monochrome: return L10n.tr("appearance.mono.short")
-        case .pressureColor: return L10n.tr("appearance.pressure.short")
-        }
-    }
-}
-
-/// 折叠按钮图标样式
-enum CollapseIconStyle: String, CaseIterable, Sendable {
-    case chevron
-    case ellipsis
-
-    var title: String {
-        switch self {
-        case .chevron: return L10n.tr("collapse.icon.chevron")
-        case .ellipsis: return L10n.tr("collapse.icon.ellipsis")
-        }
-    }
-}
-
-/// 网络统计范围
-enum NetworkScope: String, CaseIterable, Sendable {
-    case primary
-    case allPhysical
-
-    var title: String {
-        switch self {
-        case .primary: return L10n.tr("netscope.primary")
-        case .allPhysical: return L10n.tr("netscope.all")
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .primary: return L10n.tr("netscope.primary.short")
-        case .allPhysical: return L10n.tr("netscope.all.short")
-        }
-    }
-}
-
-/// 所有与显示和行为相关的轻量配置快照
-struct DisplaySettings: Equatable, Sendable {
-    var showNetwork: Bool
-    var showDiskIO: Bool
-    var showCPU: Bool
-    var showCPUTemp: Bool
-    var showGPU: Bool
-    var showGPUTemp: Bool = false
-    var showSSDTemp: Bool = false
-    var showBatteryTemp: Bool = false
-    var showMemory: Bool
-    var showBattery: Bool
-    var memoryStyle: MemoryStyle
-    var batteryStyle: BatteryStyle
-    var barLayoutMode: BarLayoutMode
-    var networkScope: NetworkScope
-    var speedUnit: SpeedUnit
-    var tempUnit: TemperatureUnit
-    var appearanceStyle: AppearanceStyle
-    var collapseEnabled: Bool
-    var isCollapsed: Bool
-    var collapseIconStyle: CollapseIconStyle
-    var autoCollapseDelay: Int
-    var hoverToExpand: Bool
-    var hotkeyEnabled: Bool
-    var refreshInterval: Int
-    var language: AppLanguage = .system
-
-    func hasAnyMonitorVisible(hasBattery: Bool) -> Bool {
-        showNetwork || showDiskIO || showCPU || showCPUTemp || showGPU || showGPUTemp || showSSDTemp || showMemory || ((showBattery || showBatteryTemp) && hasBattery)
-    }
-
-    var hasAnyTempVisible: Bool {
-        showCPUTemp || showGPUTemp || showSSDTemp || showBatteryTemp
-    }
-
-    var usesDefaultMonitors: Bool {
-        showNetwork && !showDiskIO && showCPU && showCPUTemp && !showGPU && !showGPUTemp && !showSSDTemp && !showBatteryTemp && showMemory && showBattery
-    }
-
-    mutating func restoreDefaultMonitors() {
-        showNetwork = true
-        showDiskIO = false
-        showCPU = true
-        showCPUTemp = true
-        showGPU = false
-        showGPUTemp = false
-        showSSDTemp = false
-        showBatteryTemp = false
-        showMemory = true
-        showBattery = true
-    }
-
-    mutating func ensureMenuAccess(hasBattery: Bool) {
-        if !collapseEnabled && !hasAnyMonitorVisible(hasBattery: hasBattery) {
-            collapseEnabled = true
-        }
-    }
-}
-
-/// 配置读写与开机自启管理
+/// 配置读写与开机自启管理（展示枚举与结构体位于 DisplaySettings.swift，模块元信息位于 MonitorModuleSpec.swift）
 @MainActor
 final class PreferencesStore {
     static let autoCollapseOptions: [Int] = [0, 5, 10, 30]
     static let refreshIntervalOptions: [Int] = [1, 2, 3]
-    private static let currentPrefsVersion = 5
+    private static let currentPrefsVersion = 6
 
     private enum Keys {
         static let prefsVersion = "mbp.prefsVersion"
         static let legacyDisplayMode = "mbp.displayMode"
         static let barLayoutMode = "mbp.barLayoutMode"
-        static let showNetwork = "mbp.showNetwork"
-        static let showDiskIO = "mbp.showDiskIO"
-        static let showCPU = "mbp.showCPU"
-        static let showCPUTemp = "mbp.showCPUTemp"
-        static let showGPU = "mbp.showGPU"
-        static let showGPUTemp = "mbp.showGPUTemp"
-        static let showSSDTemp = "mbp.showSSDTemp"
-        static let showBatteryTemp = "mbp.showBatteryTemp"
-        static let showMemory = "mbp.showMemory"
         static let legacyShowMemoryPressure = "mbp.showMemoryPressure"
-        static let showBattery = "mbp.showBattery"
         static let memoryStyle = "mbp.memoryStyle"
         static let batteryStyle = "mbp.batteryStyle"
+        static let acPowerDisplay = "mbp.acPowerDisplay"
+        static let cpuStyle = "mbp.cpuStyle"
+        static let gpuStyle = "mbp.gpuStyle"
+        static let networkStyle = "mbp.networkStyle"
+        static let diskStyle = "mbp.diskStyle"
+        static let antiHideMode = "mbp.antiHideMode"
+        static let floatingOriginX = "mbp.floatingOriginX"
+        static let floatingOriginY = "mbp.floatingOriginY"
         static let networkScope = "mbp.networkScope"
         static let speedUnit = "mbp.speedUnit"
         static let tempUnit = "mbp.tempUnit"
@@ -275,33 +64,33 @@ final class PreferencesStore {
             defaults.set(AppearanceStyle.pressureColor.rawValue, forKey: Keys.appearanceStyle)
         }
         if savedVersion < 5 {
+            let memKey = MonitorModule.memory.spec.prefKey
             let legacyShowPressure = defaults.bool(forKey: Keys.legacyShowMemoryPressure)
-            let legacyShowMemory = defaults.object(forKey: Keys.showMemory) == nil ? true : defaults.bool(forKey: Keys.showMemory)
+            let legacyShowMemory = defaults.object(forKey: memKey) == nil ? true : defaults.bool(forKey: memKey)
             let currentMem = defaults.string(forKey: Keys.memoryStyle)
             if legacyShowPressure && !legacyShowMemory {
-                defaults.set(true, forKey: Keys.showMemory)
+                defaults.set(true, forKey: memKey)
                 defaults.set(MemoryStyle.pressure.rawValue, forKey: Keys.memoryStyle)
             } else if legacyShowPressure || currentMem == nil || currentMem == MemoryStyle.barPercentAndBytes.rawValue {
                 defaults.set(MemoryStyle.barUsageAndPressure.rawValue, forKey: Keys.memoryStyle)
             }
             defaults.removeObject(forKey: Keys.legacyShowMemoryPressure)
+        }
+        if savedVersion < Self.currentPrefsVersion {
             defaults.set(Self.currentPrefsVersion, forKey: Keys.prefsVersion)
         }
 
-        let showNetwork = defaults.object(forKey: Keys.showNetwork) == nil ? true : defaults.bool(forKey: Keys.showNetwork)
-        let showDiskIO = defaults.object(forKey: Keys.showDiskIO) == nil ? false : defaults.bool(forKey: Keys.showDiskIO)
-        let showCPU = defaults.object(forKey: Keys.showCPU) == nil ? true : defaults.bool(forKey: Keys.showCPU)
-        let showCPUTemp = defaults.object(forKey: Keys.showCPUTemp) == nil ? true : defaults.bool(forKey: Keys.showCPUTemp)
-        let showGPU = defaults.object(forKey: Keys.showGPU) == nil ? false : defaults.bool(forKey: Keys.showGPU)
-        let showGPUTemp = defaults.object(forKey: Keys.showGPUTemp) == nil ? false : defaults.bool(forKey: Keys.showGPUTemp)
-        let showSSDTemp = defaults.object(forKey: Keys.showSSDTemp) == nil ? false : defaults.bool(forKey: Keys.showSSDTemp)
-        let showBatteryTemp = defaults.object(forKey: Keys.showBatteryTemp) == nil ? false : defaults.bool(forKey: Keys.showBatteryTemp)
-        let showMemory = defaults.object(forKey: Keys.showMemory) == nil ? true : defaults.bool(forKey: Keys.showMemory)
-        let showBattery = defaults.object(forKey: Keys.showBattery) == nil ? true : defaults.bool(forKey: Keys.showBattery)
-
         let memoryStyle = defaults.string(forKey: Keys.memoryStyle).flatMap(MemoryStyle.init(rawValue:)) ?? .barUsageAndPressure
         let batteryStyle = defaults.string(forKey: Keys.batteryStyle).flatMap(BatteryStyle.init(rawValue:)) ?? .percentAndPower
+        let acPowerDisplay = defaults.string(forKey: Keys.acPowerDisplay).flatMap(ACPowerDisplay.init(rawValue:)) ?? .systemWatts
+        let cpuStyle = defaults.string(forKey: Keys.cpuStyle).flatMap(CPUStyle.init(rawValue:)) ?? .compact
+        let gpuStyle = defaults.string(forKey: Keys.gpuStyle).flatMap(GPUStyle.init(rawValue:)) ?? .compact
+        let networkStyle = defaults.string(forKey: Keys.networkStyle).flatMap(NetworkStyle.init(rawValue:)) ?? .upDown
+        let diskStyle = defaults.string(forKey: Keys.diskStyle).flatMap(DiskStyle.init(rawValue:)) ?? .readWrite
         let barLayoutMode = defaults.string(forKey: Keys.barLayoutMode).flatMap(BarLayoutMode.init(rawValue:)) ?? .merged
+        let antiHideMode = defaults.string(forKey: Keys.antiHideMode).flatMap(AntiHideMode.init(rawValue:)) ?? .off
+        let floatingOriginX = defaults.object(forKey: Keys.floatingOriginX) != nil ? defaults.double(forKey: Keys.floatingOriginX) : nil
+        let floatingOriginY = defaults.object(forKey: Keys.floatingOriginY) != nil ? defaults.double(forKey: Keys.floatingOriginY) : nil
         let networkScope = defaults.string(forKey: Keys.networkScope).flatMap(NetworkScope.init(rawValue:)) ?? .primary
         let speedUnit = defaults.string(forKey: Keys.speedUnit).flatMap(SpeedUnit.init(rawValue:)) ?? .bytes
         let tempUnit = defaults.string(forKey: Keys.tempUnit).flatMap(TemperatureUnit.init(rawValue:)) ?? .celsius
@@ -333,20 +122,28 @@ final class PreferencesStore {
             L10n.setLanguage(language)
         }
 
-        self.settings = DisplaySettings(
-            showNetwork: showNetwork,
-            showDiskIO: showDiskIO,
-            showCPU: showCPU,
-            showCPUTemp: showCPUTemp,
-            showGPU: showGPU,
-            showGPUTemp: showGPUTemp,
-            showSSDTemp: showSSDTemp,
-            showBatteryTemp: showBatteryTemp,
-            showMemory: showMemory,
-            showBattery: showBattery,
+        var loaded = DisplaySettings(
+            showNetwork: true,
+            showDiskIO: false,
+            showCPU: true,
+            showCPUTemp: true,
+            showGPU: false,
+            showGPUTemp: false,
+            showSSDTemp: false,
+            showBatteryTemp: false,
+            showMemory: true,
+            showBattery: true,
             memoryStyle: memoryStyle,
             batteryStyle: batteryStyle,
+            acPowerDisplay: acPowerDisplay,
+            cpuStyle: cpuStyle,
+            gpuStyle: gpuStyle,
+            networkStyle: networkStyle,
+            diskStyle: diskStyle,
             barLayoutMode: barLayoutMode,
+            antiHideMode: antiHideMode,
+            floatingOriginX: floatingOriginX,
+            floatingOriginY: floatingOriginY,
             networkScope: networkScope,
             speedUnit: speedUnit,
             tempUnit: tempUnit,
@@ -360,24 +157,41 @@ final class PreferencesStore {
             refreshInterval: refreshInterval,
             language: language
         )
-        settings.ensureMenuAccess(hasBattery: hasBattery)
+        for module in MonitorModule.allCases {
+            let meta = module.spec
+            loaded[keyPath: meta.visibility] = defaults.object(forKey: meta.prefKey) == nil
+                ? meta.defaultEnabled
+                : defaults.bool(forKey: meta.prefKey)
+        }
+        loaded.ensureMenuAccess(hasBattery: hasBattery)
+        self.settings = loaded
     }
 
     func save() {
         defaults.set(Self.currentPrefsVersion, forKey: Keys.prefsVersion)
-        defaults.set(settings.showNetwork, forKey: Keys.showNetwork)
-        defaults.set(settings.showDiskIO, forKey: Keys.showDiskIO)
-        defaults.set(settings.showCPU, forKey: Keys.showCPU)
-        defaults.set(settings.showCPUTemp, forKey: Keys.showCPUTemp)
-        defaults.set(settings.showGPU, forKey: Keys.showGPU)
-        defaults.set(settings.showGPUTemp, forKey: Keys.showGPUTemp)
-        defaults.set(settings.showSSDTemp, forKey: Keys.showSSDTemp)
-        defaults.set(settings.showBatteryTemp, forKey: Keys.showBatteryTemp)
-        defaults.set(settings.showMemory, forKey: Keys.showMemory)
-        defaults.set(settings.showBattery, forKey: Keys.showBattery)
+        for module in MonitorModule.allCases {
+            let meta = module.spec
+            defaults.set(settings[keyPath: meta.visibility], forKey: meta.prefKey)
+        }
         defaults.set(settings.memoryStyle.rawValue, forKey: Keys.memoryStyle)
         defaults.set(settings.batteryStyle.rawValue, forKey: Keys.batteryStyle)
+        defaults.set(settings.acPowerDisplay.rawValue, forKey: Keys.acPowerDisplay)
+        defaults.set(settings.cpuStyle.rawValue, forKey: Keys.cpuStyle)
+        defaults.set(settings.gpuStyle.rawValue, forKey: Keys.gpuStyle)
+        defaults.set(settings.networkStyle.rawValue, forKey: Keys.networkStyle)
+        defaults.set(settings.diskStyle.rawValue, forKey: Keys.diskStyle)
         defaults.set(settings.barLayoutMode.rawValue, forKey: Keys.barLayoutMode)
+        defaults.set(settings.antiHideMode.rawValue, forKey: Keys.antiHideMode)
+        if let x = settings.floatingOriginX {
+            defaults.set(x, forKey: Keys.floatingOriginX)
+        } else {
+            defaults.removeObject(forKey: Keys.floatingOriginX)
+        }
+        if let y = settings.floatingOriginY {
+            defaults.set(y, forKey: Keys.floatingOriginY)
+        } else {
+            defaults.removeObject(forKey: Keys.floatingOriginY)
+        }
         defaults.set(settings.networkScope.rawValue, forKey: Keys.networkScope)
         defaults.set(settings.speedUnit.rawValue, forKey: Keys.speedUnit)
         defaults.set(settings.tempUnit.rawValue, forKey: Keys.tempUnit)

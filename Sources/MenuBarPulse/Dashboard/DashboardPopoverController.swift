@@ -79,11 +79,18 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     var footerCollapseButton: NSButton?
 
     // Settings controls (native NSSwitch)
-    var monitorSwitches: [String: NSSwitch] = [:]
+    var monitorSwitches: [MonitorModule: NSSwitch] = [:]
     var restoreDefaultsButton: NSButton?
     var layoutSegment: NSSegmentedControl?
+    var antiHideSegment: NSSegmentedControl?
+    var resetFloatButton: NSButton?
     var memoryStylePopUp: NSPopUpButton?
     var batteryStylePopUp: NSPopUpButton?
+    var acPowerPopUp: NSPopUpButton?
+    var cpuStylePopUp: NSPopUpButton?
+    var gpuStylePopUp: NSPopUpButton?
+    var netStyleSegment: NSSegmentedControl?
+    var diskStyleSegment: NSSegmentedControl?
     var appearanceSegment: NSSegmentedControl?
     var networkScopeSegment: NSSegmentedControl?
     var speedUnitSegment: NSSegmentedControl?
@@ -98,7 +105,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     var loginSwitch: NSSwitch?
 
     // Click-to-close debounce & idle teardown
-    private weak var lastAnchorButton: NSStatusBarButton?
+    private weak var lastAnchorView: NSView?
     private var lastClosedUptime: TimeInterval = 0
     var ipResetWorkItem: DispatchWorkItem?
     private var idleUnloadWorkItem: DispatchWorkItem?
@@ -122,6 +129,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
     var onActivateProcess: ((String) -> Void)?
     var onToggleCollapse: (() -> Void)?
     var onResetPositions: (() -> Void)?
+    var onResetFloatingPosition: (() -> Void)?
     var onOpenSystemMenuBarSettings: (() -> Void)?
     var onShowCollapseHelp: (() -> Void)?
     var onOpenActivityMonitor: (() -> Void)?
@@ -142,16 +150,20 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
 
     func toggle(from item: NSStatusItem) {
         guard let button = item.button else { return }
+        toggle(from: button)
+    }
+
+    func toggle(from anchorView: NSView) {
         if let popover, popover.isShown {
             popover.performClose(nil)
             return
         }
         let now = ProcessInfo.processInfo.systemUptime
-        if lastAnchorButton === button && (now - lastClosedUptime) < 0.25 {
-            lastAnchorButton = nil
+        if lastAnchorView === anchorView && (now - lastClosedUptime) < 0.25 {
+            lastAnchorView = nil
             return
         }
-        show(from: button)
+        show(from: anchorView)
     }
 
     func close() {
@@ -263,8 +275,15 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         monitorSwitches.removeAll()
         restoreDefaultsButton = nil
         layoutSegment = nil
+        antiHideSegment = nil
+        resetFloatButton = nil
         memoryStylePopUp = nil
         batteryStylePopUp = nil
+        acPowerPopUp = nil
+        cpuStylePopUp = nil
+        gpuStylePopUp = nil
+        netStyleSegment = nil
+        diskStyleSegment = nil
         appearanceSegment = nil
         networkScopeSegment = nil
         speedUnitSegment = nil
@@ -279,11 +298,11 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         loginSwitch = nil
     }
 
-    private func show(from button: NSStatusBarButton) {
+    private func show(from anchorView: NSView) {
         idleUnloadWorkItem?.cancel()
         idleUnloadWorkItem = nil
         let popover = ensureViewLoaded()
-        lastAnchorButton = button
+        lastAnchorView = anchorView
         popover.contentSize = NSSize(width: Self.popoverWidth, height: Self.popoverHeight)
         syncSettingsUI()
         updateFooterFootprint()
@@ -291,7 +310,7 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
             update(snapshot: snapshot, history: history, isCollapsed: isCollapsedProvider?() ?? false)
         }
         switchTab(currentTab)
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
         if currentTab == 0 {
             triggerRankingIfNeeded(deferred: true)
@@ -670,11 +689,12 @@ final class DashboardPopoverController: NSObject, NSPopoverDelegate {
         return sw
     }
 
-    func makeSwitchRow(_ title: String, key: String) -> NSView {
+    func makeSwitchRow(_ module: MonitorModule) -> NSView {
+        let meta = module.spec
         let sw = makeMiniSwitch(action: #selector(toggleMonitorSwitch(_:)))
-        sw.identifier = NSUserInterfaceItemIdentifier(key)
-        monitorSwitches[key] = sw
-        return makeCustomSwitchRow(title, sw)
+        sw.identifier = NSUserInterfaceItemIdentifier(module.rawValue)
+        monitorSwitches[module] = sw
+        return makeCustomSwitchRow(L10n.tr(meta.titleKey), sw)
     }
 
     func makeCustomSwitchRow(_ title: String, _ sw: NSSwitch) -> NSView {

@@ -206,6 +206,39 @@
 "settings.btn.reset_pos" = "重設位置";
 "settings.btn.help" = "使用說明";
 "settings.btn.sys_bar" = "系統選單列";
+"settings.btn.reset_float" = "重設懸浮列";
+
+"settings.module_styles" = "分模組樣式";
+"settings.row.antihide" = "防隱藏模式";
+"settings.antihide.tooltip" = "當選單標題過長或被瀏海遮擋時自動（或始終）以置頂懸浮列顯示，確保監控絕不遺失。";
+"settings.row.ac_power" = "插電暫停";
+"settings.row.cpu_style" = "CPU 樣式";
+"settings.row.gpu_style" = "GPU 樣式";
+"settings.row.net_style" = "網速樣式";
+"settings.row.disk_style" = "磁碟樣式";
+
+"acpower.system" = "整機功率 (PSTR)";
+"acpower.dcin" = "電源輸入 (PDTR)";
+"acpower.status" = "狀態文字 (暫停/滿電)";
+
+"cpustyle.compact" = "標籤 + 百分比";
+"cpustyle.bar_pct" = "進度條 + 百分比";
+"cpustyle.user_sys" = "使用者 / 系統";
+
+"gpustyle.compact" = "標籤 + 百分比";
+"gpustyle.bar_pct" = "進度條 + 百分比";
+
+"netstyle.up_down" = "↑ / ↓";
+"netstyle.down_only" = "僅下行";
+
+"diskstyle.rw" = "讀 / 寫";
+"diskstyle.combined" = "合計";
+
+"antihide.off.short" = "關閉";
+"antihide.auto.short" = "自動懸浮";
+"antihide.always.short" = "始終懸浮";
+
+"floating.tooltip" = "單擊開啟儀表板 · 拖曳調整位置 · 雙擊重設";
 
 "settings.general" = "一般";
 "settings.row.language" = "介面語言";

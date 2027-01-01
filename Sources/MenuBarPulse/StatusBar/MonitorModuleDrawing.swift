@@ -77,6 +77,108 @@ extension MonitorStatusRenderer {
                  in: NSRect(x: valueX, y: 1.0, width: valueW, height: rowH), align: .right)
     }
 
+    static func drawVerticalBarWithCaptionBlock(
+        in rect: NSRect,
+        caption: String,
+        valueText: String,
+        percent: Int,
+        captionColor: NSColor,
+        trackColor: NSColor,
+        accentColor: NSColor
+    ) {
+        let barW: CGFloat = 3.5
+        let barH: CGFloat = 15.0
+        let barX = rect.minX + 0.5
+        let barY: CGFloat = 3.5
+        let trackRect = NSRect(x: barX, y: barY, width: barW, height: barH)
+        let trackPath = NSBezierPath(roundedRect: trackRect, xRadius: barW / 2.0, yRadius: barW / 2.0)
+
+        trackColor.setFill()
+        trackPath.fill()
+
+        let ratio = CGFloat(min(max(percent, 0), 100)) / 100.0
+        let fillH = ratio > 0 ? min(barH, max(2.5, barH * ratio)) : 0
+        if fillH > 0 {
+            NSGraphicsContext.saveGraphicsState()
+            trackPath.addClip()
+            accentColor.setFill()
+            NSBezierPath(rect: NSRect(x: barX, y: barY, width: barW, height: fillH)).fill()
+            NSGraphicsContext.restoreGraphicsState()
+        }
+
+        let textX = rect.minX + 6.0
+        let textW = rect.width - 6.0
+        drawLine(caption, font: captionFont, color: captionColor,
+                 in: NSRect(x: textX, y: 11.4, width: textW, height: 9.0), align: .center)
+        drawLine(valueText, font: valueFont, color: accentColor,
+                 in: NSRect(x: textX, y: 1.0, width: textW, height: 10.5), align: .center)
+    }
+
+    static func drawCPUBlock(
+        in rect: NSRect,
+        style: CPUStyle,
+        usageText: String,
+        userText: String,
+        sysText: String,
+        percent: Int,
+        drawStatic: Bool,
+        captionColor: NSColor,
+        trackColor: NSColor,
+        accentColor: NSColor
+    ) {
+        switch style {
+        case .compact:
+            if drawStatic {
+                drawLine("CPU", font: captionFont, color: captionColor,
+                         in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+            }
+            drawLine(usageText, font: valueFont, color: accentColor,
+                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+        case .barAndPercent:
+            drawVerticalBarWithCaptionBlock(
+                in: rect, caption: "CPU", valueText: usageText, percent: percent,
+                captionColor: captionColor, trackColor: trackColor, accentColor: accentColor
+            )
+
+        case .userSystem:
+            drawDualSpeedBlock(
+                in: rect,
+                topLabel: "U", topValue: userText,
+                bottomLabel: "S", bottomValue: sysText,
+                labelFont: captionFont, labelWidth: 7.0, drawLabels: drawStatic,
+                primaryColor: accentColor, labelColor: captionColor
+            )
+        }
+    }
+
+    static func drawGPUBlock(
+        in rect: NSRect,
+        style: GPUStyle,
+        usageText: String,
+        percent: Int,
+        drawStatic: Bool,
+        captionColor: NSColor,
+        trackColor: NSColor,
+        accentColor: NSColor
+    ) {
+        switch style {
+        case .compact:
+            if drawStatic {
+                drawLine("GPU", font: captionFont, color: captionColor,
+                         in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+            }
+            drawLine(usageText, font: valueFont, color: accentColor,
+                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+        case .barAndPercent:
+            drawVerticalBarWithCaptionBlock(
+                in: rect, caption: "GPU", valueText: usageText, percent: percent,
+                captionColor: captionColor, trackColor: trackColor, accentColor: accentColor
+            )
+        }
+    }
+
     static func drawMemoryBlock(
         in rect: NSRect,
         style: MemoryStyle,

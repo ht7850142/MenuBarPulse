@@ -1,6 +1,6 @@
 import AppKit
 
-/// 仪表盘「设置」标签页：5×2 模块开关网格、样式/单位/折叠/语言配置与动作处理
+/// 仪表盘「设置」标签页：5×2 模块开关网格、排布/防隐藏、分模块自定义样式、采集/单位、折叠与通用配置
 extension DashboardPopoverController {
     func syncSettingsUI() {
         guard rootView != nil else { return }
@@ -9,34 +9,53 @@ extension DashboardPopoverController {
         footerCollapseButton?.isHidden = !s.collapseEnabled
         guard settingsContainer != nil else { return }
 
-        monitorSwitches["network"]?.state = s.showNetwork ? .on : .off
-        monitorSwitches["disk"]?.state = s.showDiskIO ? .on : .off
-        monitorSwitches["cpu"]?.state = s.showCPU ? .on : .off
-        monitorSwitches["cpuTemp"]?.state = s.showCPUTemp ? .on : .off
-        monitorSwitches["gpu"]?.state = s.showGPU ? .on : .off
-        monitorSwitches["gpuTemp"]?.state = s.showGPUTemp ? .on : .off
-        monitorSwitches["ssdTemp"]?.state = s.showSSDTemp ? .on : .off
-        monitorSwitches["memory"]?.state = s.showMemory ? .on : .off
-        monitorSwitches["battery"]?.state = s.showBattery ? .on : .off
-        monitorSwitches["battery"]?.isEnabled = hasBattery
-        monitorSwitches["batteryTemp"]?.state = s.showBatteryTemp ? .on : .off
-        monitorSwitches["batteryTemp"]?.isEnabled = hasBattery
+        for module in MonitorModule.allCases {
+            let meta = module.spec
+            monitorSwitches[module]?.state = s[keyPath: meta.visibility] ? .on : .off
+            monitorSwitches[module]?.isEnabled = !meta.requiresBattery || hasBattery
+        }
         restoreDefaultsButton?.isHidden = s.usesDefaultMonitors
 
         if let idx = BarLayoutMode.allCases.firstIndex(of: s.barLayoutMode) {
             layoutSegment?.selectedSegment = idx
         }
-        if let idx = MemoryStyle.allCases.firstIndex(of: s.memoryStyle) {
-            memoryStylePopUp?.selectItem(at: idx)
+        layoutSegment?.isEnabled = s.antiHideMode != .alwaysFloat
+        if let idx = AntiHideMode.allCases.firstIndex(of: s.antiHideMode) {
+            antiHideSegment?.selectedSegment = idx
         }
-        memoryStylePopUp?.isEnabled = s.showMemory
+        resetFloatButton?.isHidden = s.antiHideMode == .off
+        if let idx = AppearanceStyle.allCases.firstIndex(of: s.appearanceStyle) {
+            appearanceSegment?.selectedSegment = idx
+        }
+
         if let idx = BatteryStyle.allCases.firstIndex(of: s.batteryStyle) {
             batteryStylePopUp?.selectItem(at: idx)
         }
         batteryStylePopUp?.isEnabled = s.showBattery && hasBattery
-        if let idx = AppearanceStyle.allCases.firstIndex(of: s.appearanceStyle) {
-            appearanceSegment?.selectedSegment = idx
+        if let idx = ACPowerDisplay.allCases.firstIndex(of: s.acPowerDisplay) {
+            acPowerPopUp?.selectItem(at: idx)
         }
+        acPowerPopUp?.isEnabled = s.showBattery && hasBattery && s.batteryStyle != .iconAndPercent
+        if let idx = MemoryStyle.allCases.firstIndex(of: s.memoryStyle) {
+            memoryStylePopUp?.selectItem(at: idx)
+        }
+        memoryStylePopUp?.isEnabled = s.showMemory
+        if let idx = CPUStyle.allCases.firstIndex(of: s.cpuStyle) {
+            cpuStylePopUp?.selectItem(at: idx)
+        }
+        cpuStylePopUp?.isEnabled = s.showCPU
+        if let idx = GPUStyle.allCases.firstIndex(of: s.gpuStyle) {
+            gpuStylePopUp?.selectItem(at: idx)
+        }
+        gpuStylePopUp?.isEnabled = s.showGPU
+        if let idx = NetworkStyle.allCases.firstIndex(of: s.networkStyle) {
+            netStyleSegment?.selectedSegment = idx
+        }
+        netStyleSegment?.isEnabled = s.showNetwork
+        if let idx = DiskStyle.allCases.firstIndex(of: s.diskStyle) {
+            diskStyleSegment?.selectedSegment = idx
+        }
+        diskStyleSegment?.isEnabled = s.showDiskIO
 
         if let idx = NetworkScope.allCases.firstIndex(of: s.networkScope) {
             networkScopeSegment?.selectedSegment = idx
@@ -48,7 +67,7 @@ extension DashboardPopoverController {
         if let idx = TemperatureUnit.allCases.firstIndex(of: s.tempUnit) {
             tempUnitSegment?.selectedSegment = idx
         }
-        tempUnitSegment?.isEnabled = s.showCPUTemp || s.showGPUTemp || s.showSSDTemp || (s.showBatteryTemp && hasBattery)
+        tempUnitSegment?.isEnabled = s.hasAnyTempVisible && (s.showCPUTemp || s.showGPUTemp || s.showSSDTemp || hasBattery)
         if let idx = PreferencesStore.refreshIntervalOptions.firstIndex(of: s.refreshInterval) {
             refreshSegment?.selectedSegment = idx
         }
@@ -83,10 +102,12 @@ extension DashboardPopoverController {
         scroll.autohidesScrollers = true
         scroll.borderType = .noBorder
 
-        let doc = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 640))
+        let doc = FlippedView(frame: NSRect(x: 0, y: 0, width: Self.popoverWidth, height: 760))
         doc.translatesAutoresizingMaskIntoConstraints = false
 
-        // Card 1: Menu Bar Modules (2-column native NSSwitch grid)
+        let controlFont = NSFont.systemFont(ofSize: isCJK ? 9.5 : 10.0, weight: .regular)
+
+        // Card 1: Menu Bar Modules (data-driven 5×2 native NSSwitch grid)
         let modulesCard = DashboardCardView()
         let modTitle = makeCardTitle(L10n.tr("settings.modules"), symbol: "slider.horizontal.3")
         let restoreBtn = NSButton(title: L10n.tr("common.reset"), target: self, action: #selector(restoreDefaultsAction))
@@ -96,17 +117,17 @@ extension DashboardPopoverController {
         restoreDefaultsButton = restoreBtn
         let modHeader = makeRow([modTitle, makeSpacer(), restoreBtn], spacing: 4)
 
-        let pairs: [(String, String, String, String)] = [
-            (L10n.tr("settings.mod.network"), "network", L10n.tr("settings.mod.disk"), "disk"),
-            (L10n.tr("settings.mod.cpu"), "cpu", L10n.tr("settings.mod.cpu_temp"), "cpuTemp"),
-            (L10n.tr("settings.mod.gpu"), "gpu", L10n.tr("settings.mod.gpu_temp"), "gpuTemp"),
-            (L10n.tr("settings.mod.memory"), "memory", L10n.tr("settings.mod.ssd_temp"), "ssdTemp"),
-            (L10n.tr("settings.mod.battery"), "battery", L10n.tr("settings.mod.battery_temp"), "batteryTemp")
+        let pairs: [(MonitorModule, MonitorModule)] = [
+            (.network, .disk),
+            (.cpu, .cpuTemp),
+            (.gpu, .gpuTemp),
+            (.memory, .ssdTemp),
+            (.battery, .batteryTemp)
         ]
         var modRows: [NSView] = [modHeader]
-        for (t1, k1, t2, k2) in pairs {
-            let s1 = makeSwitchRow(t1, key: k1)
-            let s2 = makeSwitchRow(t2, key: k2)
+        for (m1, m2) in pairs {
+            let s1 = makeSwitchRow(m1)
+            let s2 = makeSwitchRow(m2)
             let midSep = HairlineView(axis: .vertical)
             midSep.heightAnchor.constraint(equalToConstant: 14).isActive = true
             let r = NSStackView(views: [s1, midSep, s2])
@@ -121,9 +142,8 @@ extension DashboardPopoverController {
         modulesCard.addSubview(modInner)
         pinCardInner(modInner, in: modulesCard)
 
-        // Card 2: Layout & Style
-        let styleCard = DashboardCardView()
-        let controlFont = NSFont.systemFont(ofSize: isCJK ? 9.5 : 10.0, weight: .regular)
+        // Card 2: Layout & Anti-Hide
+        let layoutCard = DashboardCardView()
         let layoutSeg = NSSegmentedControl(
             labels: BarLayoutMode.allCases.map(\.shortTitle),
             trackingMode: .selectOne,
@@ -134,21 +154,31 @@ extension DashboardPopoverController {
         layoutSeg.font = controlFont
         layoutSegment = layoutSeg
 
-        let memPop = NSPopUpButton()
-        memPop.controlSize = .small
-        memPop.font = controlFont
-        for style in MemoryStyle.allCases { memPop.addItem(withTitle: style.title) }
-        memPop.target = self
-        memPop.action = #selector(memoryStyleChanged(_:))
-        memoryStylePopUp = memPop
+        let antiHideSeg = NSSegmentedControl(
+            labels: AntiHideMode.allCases.map(\.shortTitle),
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(antiHideChanged(_:))
+        )
+        antiHideSeg.controlSize = .small
+        antiHideSeg.font = controlFont
+        antiHideSeg.toolTip = L10n.tr("settings.antihide.tooltip")
+        antiHideSegment = antiHideSeg
 
-        let batPop = NSPopUpButton()
-        batPop.controlSize = .small
-        batPop.font = controlFont
-        for style in BatteryStyle.allCases { batPop.addItem(withTitle: style.title) }
-        batPop.target = self
-        batPop.action = #selector(batteryStyleChanged(_:))
-        batteryStylePopUp = batPop
+        let resetFloatBtn = NSButton(
+            title: L10n.tr("settings.btn.reset_float"),
+            target: self,
+            action: #selector(resetFloatingPositionAction)
+        )
+        resetFloatBtn.isBordered = false
+        resetFloatBtn.font = .systemFont(ofSize: isCJK ? 9.5 : 10.0, weight: .medium)
+        resetFloatBtn.contentTintColor = .controlAccentColor
+        resetFloatButton = resetFloatBtn
+        let layoutHeader = makeRow([
+            makeCardTitle(L10n.tr("settings.layout_style"), symbol: "rectangle.grid.1x2"),
+            makeSpacer(),
+            resetFloatBtn
+        ], spacing: 4)
 
         let appSeg = NSSegmentedControl(
             labels: AppearanceStyle.allCases.map(\.shortTitle),
@@ -160,17 +190,92 @@ extension DashboardPopoverController {
         appSeg.font = controlFont
         appearanceSegment = appSeg
 
-        let styleInner = makeCardStack([
-            makeCardTitle(L10n.tr("settings.layout_style"), symbol: "rectangle.grid.1x2"),
+        let layoutInner = makeCardStack([
+            layoutHeader,
             makeLabeledRow(L10n.tr("settings.row.layout"), layoutSeg),
-            makeLabeledRow(L10n.tr("settings.row.mem_style"), memPop),
-            makeLabeledRow(L10n.tr("settings.row.bat_style"), batPop),
+            makeLabeledRow(L10n.tr("settings.row.antihide"), antiHideSeg),
             makeLabeledRow(L10n.tr("settings.row.appearance"), appSeg)
         ], spacing: 6)
-        styleCard.addSubview(styleInner)
-        pinCardInner(styleInner, in: styleCard)
+        layoutCard.addSubview(layoutInner)
+        pinCardInner(layoutInner, in: layoutCard)
 
-        // Card 3: Sampling & Units
+        // Card 3: Per-Module Styles
+        let moduleStylesCard = DashboardCardView()
+
+        let batPop = NSPopUpButton()
+        batPop.controlSize = .small
+        batPop.font = controlFont
+        for style in BatteryStyle.allCases { batPop.addItem(withTitle: style.title) }
+        batPop.target = self
+        batPop.action = #selector(batteryStyleChanged(_:))
+        batteryStylePopUp = batPop
+
+        let acPop = NSPopUpButton()
+        acPop.controlSize = .small
+        acPop.font = controlFont
+        for mode in ACPowerDisplay.allCases { acPop.addItem(withTitle: mode.title) }
+        acPop.target = self
+        acPop.action = #selector(acPowerDisplayChanged(_:))
+        acPowerPopUp = acPop
+
+        let memPop = NSPopUpButton()
+        memPop.controlSize = .small
+        memPop.font = controlFont
+        for style in MemoryStyle.allCases { memPop.addItem(withTitle: style.title) }
+        memPop.target = self
+        memPop.action = #selector(memoryStyleChanged(_:))
+        memoryStylePopUp = memPop
+
+        let cpuPop = NSPopUpButton()
+        cpuPop.controlSize = .small
+        cpuPop.font = controlFont
+        for style in CPUStyle.allCases { cpuPop.addItem(withTitle: style.title) }
+        cpuPop.target = self
+        cpuPop.action = #selector(cpuStyleChanged(_:))
+        cpuStylePopUp = cpuPop
+
+        let gpuPop = NSPopUpButton()
+        gpuPop.controlSize = .small
+        gpuPop.font = controlFont
+        for style in GPUStyle.allCases { gpuPop.addItem(withTitle: style.title) }
+        gpuPop.target = self
+        gpuPop.action = #selector(gpuStyleChanged(_:))
+        gpuStylePopUp = gpuPop
+
+        let netSeg = NSSegmentedControl(
+            labels: NetworkStyle.allCases.map(\.shortTitle),
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(networkStyleChanged(_:))
+        )
+        netSeg.controlSize = .small
+        netSeg.font = controlFont
+        netStyleSegment = netSeg
+
+        let diskSeg = NSSegmentedControl(
+            labels: DiskStyle.allCases.map(\.shortTitle),
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(diskStyleChanged(_:))
+        )
+        diskSeg.controlSize = .small
+        diskSeg.font = controlFont
+        diskStyleSegment = diskSeg
+
+        let moduleStylesInner = makeCardStack([
+            makeCardTitle(L10n.tr("settings.module_styles"), symbol: "paintpalette"),
+            makeLabeledRow(L10n.tr("settings.row.bat_style"), batPop),
+            makeLabeledRow(L10n.tr("settings.row.ac_power"), acPop),
+            makeLabeledRow(L10n.tr("settings.row.mem_style"), memPop),
+            makeLabeledRow(L10n.tr("settings.row.cpu_style"), cpuPop),
+            makeLabeledRow(L10n.tr("settings.row.gpu_style"), gpuPop),
+            makeLabeledRow(L10n.tr("settings.row.net_style"), netSeg),
+            makeLabeledRow(L10n.tr("settings.row.disk_style"), diskSeg)
+        ], spacing: 6)
+        moduleStylesCard.addSubview(moduleStylesInner)
+        pinCardInner(moduleStylesInner, in: moduleStylesCard)
+
+        // Card 4: Sampling & Units
         let collectCard = DashboardCardView()
         let scopeSeg = NSSegmentedControl(
             labels: NetworkScope.allCases.map(\.shortTitle),
@@ -222,7 +327,7 @@ extension DashboardPopoverController {
         collectCard.addSubview(collectInner)
         pinCardInner(collectInner, in: collectCard)
 
-        // Card 4: Icon Collapsing
+        // Card 5: Icon Collapsing
         let collapseCard = DashboardCardView()
         let enableSw = makeMiniSwitch(action: #selector(toggleCollapseFeatureAction))
         collapseEnableSwitch = enableSw
@@ -284,7 +389,7 @@ extension DashboardPopoverController {
         collapseCard.addSubview(collapseInner)
         pinCardInner(collapseInner, in: collapseCard)
 
-        // Card 5: General (Language + Launch at Login + Version)
+        // Card 6: General (Language + Launch at Login + Version)
         let generalCard = DashboardCardView()
         let langPop = NSPopUpButton()
         langPop.controlSize = .small
@@ -310,7 +415,7 @@ extension DashboardPopoverController {
         generalCard.addSubview(generalInner)
         pinCardInner(generalInner, in: generalCard)
 
-        let stack = makeCardStack([modulesCard, styleCard, collectCard, collapseCard, generalCard, verLabel], spacing: 7)
+        let stack = makeCardStack([modulesCard, layoutCard, moduleStylesCard, collectCard, collapseCard, generalCard, verLabel], spacing: 7)
         doc.addSubview(stack)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: doc.topAnchor, constant: 8),
@@ -330,21 +435,9 @@ extension DashboardPopoverController {
     // MARK: - Settings Actions
 
     @objc func toggleMonitorSwitch(_ sender: NSSwitch) {
-        guard let key = sender.identifier?.rawValue else { return }
-        let enabled = sender.state == .on
-        switch key {
-        case "network": preferences.settings.showNetwork = enabled
-        case "disk": preferences.settings.showDiskIO = enabled
-        case "cpu": preferences.settings.showCPU = enabled
-        case "cpuTemp": preferences.settings.showCPUTemp = enabled
-        case "gpu": preferences.settings.showGPU = enabled
-        case "gpuTemp": preferences.settings.showGPUTemp = enabled
-        case "ssdTemp": preferences.settings.showSSDTemp = enabled
-        case "memory": preferences.settings.showMemory = enabled
-        case "battery": preferences.settings.showBattery = enabled
-        case "batteryTemp": preferences.settings.showBatteryTemp = enabled
-        default: return
-        }
+        guard let raw = sender.identifier?.rawValue,
+              let module = MonitorModule(rawValue: raw) else { return }
+        preferences.settings[keyPath: module.spec.visibility] = (sender.state == .on)
         preferences.settings.ensureMenuAccess(hasBattery: preferences.hasBattery)
         preferences.save()
         syncSettingsUI()
@@ -366,6 +459,19 @@ extension DashboardPopoverController {
         onRequestSettingsUpdate?(false)
     }
 
+    @objc func antiHideChanged(_ sender: NSSegmentedControl) {
+        let modes = AntiHideMode.allCases
+        guard modes.indices.contains(sender.selectedSegment) else { return }
+        preferences.settings.antiHideMode = modes[sender.selectedSegment]
+        preferences.save()
+        syncSettingsUI()
+        onRequestSettingsUpdate?(false)
+    }
+
+    @objc func resetFloatingPositionAction() {
+        onResetFloatingPosition?()
+    }
+
     @objc func memoryStyleChanged(_ sender: NSPopUpButton) {
         let styles = MemoryStyle.allCases
         guard styles.indices.contains(sender.indexOfSelectedItem) else { return }
@@ -378,6 +484,47 @@ extension DashboardPopoverController {
         let styles = BatteryStyle.allCases
         guard styles.indices.contains(sender.indexOfSelectedItem) else { return }
         preferences.settings.batteryStyle = styles[sender.indexOfSelectedItem]
+        preferences.save()
+        syncSettingsUI()
+        onRequestSettingsUpdate?(false)
+    }
+
+    @objc func acPowerDisplayChanged(_ sender: NSPopUpButton) {
+        let modes = ACPowerDisplay.allCases
+        guard modes.indices.contains(sender.indexOfSelectedItem) else { return }
+        preferences.settings.acPowerDisplay = modes[sender.indexOfSelectedItem]
+        preferences.save()
+        onRequestSettingsUpdate?(true)
+    }
+
+    @objc func cpuStyleChanged(_ sender: NSPopUpButton) {
+        let styles = CPUStyle.allCases
+        guard styles.indices.contains(sender.indexOfSelectedItem) else { return }
+        preferences.settings.cpuStyle = styles[sender.indexOfSelectedItem]
+        preferences.save()
+        onRequestSettingsUpdate?(false)
+    }
+
+    @objc func gpuStyleChanged(_ sender: NSPopUpButton) {
+        let styles = GPUStyle.allCases
+        guard styles.indices.contains(sender.indexOfSelectedItem) else { return }
+        preferences.settings.gpuStyle = styles[sender.indexOfSelectedItem]
+        preferences.save()
+        onRequestSettingsUpdate?(false)
+    }
+
+    @objc func networkStyleChanged(_ sender: NSSegmentedControl) {
+        let styles = NetworkStyle.allCases
+        guard styles.indices.contains(sender.selectedSegment) else { return }
+        preferences.settings.networkStyle = styles[sender.selectedSegment]
+        preferences.save()
+        onRequestSettingsUpdate?(false)
+    }
+
+    @objc func diskStyleChanged(_ sender: NSSegmentedControl) {
+        let styles = DiskStyle.allCases
+        guard styles.indices.contains(sender.selectedSegment) else { return }
+        preferences.settings.diskStyle = styles[sender.selectedSegment]
         preferences.save()
         onRequestSettingsUpdate?(false)
     }

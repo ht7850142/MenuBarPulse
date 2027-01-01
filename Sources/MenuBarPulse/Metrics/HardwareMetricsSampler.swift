@@ -5,19 +5,29 @@ import IOKit
 struct BatteryPolling {
     private var lastRead: TimeInterval?
     private var requestedSystemPower = false
+    private var lastACPowerDisplay: ACPowerDisplay = .systemWatts
 
-    mutating func begin(at now: TimeInterval, force: Bool, includeSystemPower: Bool, unavailable: Bool) -> Bool {
+    mutating func begin(
+        at now: TimeInterval,
+        force: Bool,
+        includeSystemPower: Bool,
+        unavailable: Bool,
+        acPowerDisplay: ACPowerDisplay = .systemWatts
+    ) -> Bool {
         if let lastRead {
             let elapsed = now - lastRead
             if unavailable {
                 // 服务暂时离线或台式机没有电池。唤醒时 resetBaselines 会重置等待时间。
                 if elapsed < 30 { return false }
-            } else if !force && elapsed < 2 && !(includeSystemPower && !requestedSystemPower) {
+            } else if !force && elapsed < 2
+                        && !(includeSystemPower && !requestedSystemPower)
+                        && acPowerDisplay == lastACPowerDisplay {
                 return false
             }
         }
         lastRead = now
         requestedSystemPower = includeSystemPower
+        lastACPowerDisplay = acPowerDisplay
         return true
     }
 }
@@ -132,9 +142,15 @@ extension SystemMetricsSampler {
         )
     }
 
-    func sampleBattery(forceSlow: Bool, includeSystemPower: Bool, now: TimeInterval) -> BatterySnapshot {
+    func sampleBattery(
+        forceSlow: Bool,
+        includeSystemPower: Bool,
+        acPowerDisplay: ACPowerDisplay = .systemWatts,
+        now: TimeInterval
+    ) -> BatterySnapshot {
         guard batteryPolling.begin(at: now, force: forceSlow, includeSystemPower: includeSystemPower,
-                                   unavailable: lastBattery?.isPresent == false) else { return lastBattery ?? .empty }
+                                   unavailable: lastBattery?.isPresent == false,
+                                   acPowerDisplay: acPowerDisplay) else { return lastBattery ?? .empty }
 
         // 缓存电池服务句柄；通过轻量 CurrentCapacity 校验有效性，失效时自动重连一次
         func resolveBatteryService() -> io_service_t {
@@ -237,10 +253,29 @@ extension SystemMetricsSampler {
         }
 
         let onACIdle = externalConnected && !isCharging && abs(watts) < 0.5
-        let systemWatts = (includeSystemPower || onACIdle) ? sensors.smc.readSystemWatts() : nil
-        let dcInWatts = (externalConnected && (includeSystemPower || (onACIdle && systemWatts == nil)))
-            ? sensors.smc.readDCInWatts()
-            : nil
+        let systemWatts: Double?
+        let dcInWatts: Double?
+        if includeSystemPower {
+            systemWatts = sensors.smc.readSystemWatts()
+            dcInWatts = externalConnected ? sensors.smc.readDCInWatts() : nil
+        } else if onACIdle {
+            switch acPowerDisplay {
+            case .statusText:
+                systemWatts = nil
+                dcInWatts = nil
+            case .systemWatts:
+                let sys = sensors.smc.readSystemWatts()
+                systemWatts = sys
+                dcInWatts = sys == nil ? sensors.smc.readDCInWatts() : nil
+            case .dcInWatts:
+                let dc = sensors.smc.readDCInWatts()
+                dcInWatts = dc
+                systemWatts = dc == nil ? sensors.smc.readSystemWatts() : nil
+            }
+        } else {
+            systemWatts = nil
+            dcInWatts = nil
+        }
 
         let snapshot = BatterySnapshot(
             isPresent: true,

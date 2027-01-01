@@ -67,13 +67,20 @@ enum MetricsFormatter {
         return String(format: "%.1f%@", value, suffix)
     }
 
-    static func formatCompactWatts(_ battery: BatterySnapshot) -> String {
+    static func formatCompactWatts(_ battery: BatterySnapshot, acPowerDisplay: ACPowerDisplay = .systemWatts) -> String {
         guard battery.isPresent, battery.watts.isFinite else { return "--W" }
         let absW = abs(battery.watts)
         if battery.externalConnected && !battery.isCharging && absW < 0.5 {
-            if let acPower = [battery.systemWatts, battery.dcInWatts]
-                .compactMap({ $0 })
-                .first(where: { $0.isFinite && $0 >= 0.2 }) {
+            let candidates: [Double?]
+            switch acPowerDisplay {
+            case .statusText:
+                return battery.fullyCharged ? L10n.tr("battery.full") : L10n.tr("battery.hold")
+            case .systemWatts:
+                candidates = [battery.systemWatts, battery.dcInWatts]
+            case .dcInWatts:
+                candidates = [battery.dcInWatts, battery.systemWatts]
+            }
+            if let acPower = candidates.compactMap({ $0 }).first(where: { $0.isFinite && $0 >= 0.2 }) {
                 return acPower >= 9.95
                     ? String(format: "%.0fW", acPower.rounded())
                     : String(format: "%.1fW", acPower)

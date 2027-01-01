@@ -6,10 +6,10 @@ import AppKit
 enum MonitorStatusRenderer {
     /// 单个模块的强类型可见内容与风格
     enum ModuleContent: Equatable, Sendable {
-        case network(up: String, down: String, unit: SpeedUnit)
-        case disk(read: String, write: String)
-        case cpu(usageText: String)
-        case gpu(usageText: String)
+        case network(style: NetworkStyle, up: String, down: String, unit: SpeedUnit)
+        case disk(style: DiskStyle, read: String, write: String)
+        case cpu(style: CPUStyle, usageText: String, userText: String, sysText: String, percent: Int)
+        case gpu(style: GPUStyle, usageText: String, percent: Int)
         case temperature(caption: String, tempText: String)
         case memory(style: MemoryStyle, percentText: String, sizeText: String, pressureText: String, percent: Int)
         case battery(style: BatteryStyle, wattsText: String, percent: Int, isCharging: Bool, isExternal: Bool)
@@ -95,18 +95,7 @@ enum MonitorStatusRenderer {
     // MARK: - 模块判定、槽位规划与尺寸
 
     static func isModuleEnabled(_ module: MonitorModule, settings: DisplaySettings, hasBattery: Bool) -> Bool {
-        switch module {
-        case .network: return settings.showNetwork
-        case .disk: return settings.showDiskIO
-        case .cpu: return settings.showCPU
-        case .cpuTemp: return settings.showCPUTemp
-        case .gpu: return settings.showGPU
-        case .gpuTemp: return settings.showGPUTemp
-        case .ssdTemp: return settings.showSSDTemp
-        case .memory: return settings.showMemory
-        case .battery: return settings.showBattery && hasBattery
-        case .batteryTemp: return settings.showBatteryTemp && hasBattery
-        }
+        module.isEnabled(settings: settings, hasBattery: hasBattery)
     }
 
     /// 按从右到左创建顺序返回当前应该显示的状态栏槽位及其包含的模块（模块列表为从左到右视觉顺序）
@@ -145,11 +134,28 @@ enum MonitorStatusRenderer {
     static func moduleContentWidth(_ module: MonitorModule, settings: DisplaySettings) -> CGFloat {
         switch module {
         case .network:
-            return settings.speedUnit == .bytes ? 36.0 : 42.0
+            switch settings.networkStyle {
+            case .upDown:
+                return settings.speedUnit == .bytes ? 36.0 : 42.0
+            case .downOnly:
+                return settings.speedUnit == .bytes ? 28.0 : 32.0
+            }
         case .disk:
-            return 37.0
-        case .cpu, .gpu:
-            return 26.0
+            switch settings.diskStyle {
+            case .readWrite: return 37.0
+            case .combined: return 29.0
+            }
+        case .cpu:
+            switch settings.cpuStyle {
+            case .compact: return 26.0
+            case .barAndPercent: return 31.0
+            case .userSystem: return 32.0
+            }
+        case .gpu:
+            switch settings.gpuStyle {
+            case .compact: return 26.0
+            case .barAndPercent: return 31.0
+            }
         case .cpuTemp, .gpuTemp, .ssdTemp, .batteryTemp:
             return 28.0
         case .memory:
@@ -190,12 +196,14 @@ enum MonitorStatusRenderer {
 
         switch module {
         case .network:
+            let style = settings.networkStyle
             let up = snapshot.network.uploadBytesPerSec < networkNoiseFloorBytesPerSec ? 0.0 : snapshot.network.uploadBytesPerSec
             let down = snapshot.network.downloadBytesPerSec < networkNoiseFloorBytesPerSec ? 0.0 : snapshot.network.downloadBytesPerSec
             return ModuleRenderModel(
                 module: .network,
                 content: .network(
-                    up: MetricsFormatter.formatCompactSpeed(up, unit: settings.speedUnit),
+                    style: style,
+                    up: style == .upDown ? MetricsFormatter.formatCompactSpeed(up, unit: settings.speedUnit) : "",
                     down: MetricsFormatter.formatCompactSpeed(down, unit: settings.speedUnit),
                     unit: settings.speedUnit
                 ),
@@ -203,9 +211,23 @@ enum MonitorStatusRenderer {
             )
 
         case .disk:
+            let style = settings.diskStyle
+            if style == .combined {
+                let total = snapshot.disk.readBytesPerSec + snapshot.disk.writeBytesPerSec
+                return ModuleRenderModel(
+                    module: .disk,
+                    content: .disk(
+                        style: style,
+                        read: MetricsFormatter.formatCompactSpeed(total, unit: .bytes),
+                        write: ""
+                    ),
+                    alertTier: 0
+                )
+            }
             return ModuleRenderModel(
                 module: .disk,
                 content: .disk(
+                    style: style,
                     read: MetricsFormatter.formatCompactSpeed(snapshot.disk.readBytesPerSec, unit: .bytes),
                     write: MetricsFormatter.formatCompactSpeed(snapshot.disk.writeBytesPerSec, unit: .bytes)
                 ),
@@ -213,10 +235,18 @@ enum MonitorStatusRenderer {
             )
 
         case .cpu:
+            let style = settings.cpuStyle
             let tier = isPressure ? AlertThresholds.cpuUsage.tier(for: snapshot.cpu.totalRatio) : 0
+            let totalPct = snapshot.cpu.totalPercentageInt
             return ModuleRenderModel(
                 module: .cpu,
-                content: .cpu(usageText: "\(snapshot.cpu.totalPercentageInt)%"),
+                content: .cpu(
+                    style: style,
+                    usageText: style == .userSystem ? "" : "\(totalPct)%",
+                    userText: style == .userSystem ? "\(snapshot.cpu.userPercentageInt)%" : "",
+                    sysText: style == .userSystem ? "\(snapshot.cpu.systemPercentageInt)%" : "",
+                    percent: style == .barAndPercent ? totalPct : 0
+                ),
                 alertTier: tier
             )
 
@@ -232,11 +262,17 @@ enum MonitorStatusRenderer {
             )
 
         case .gpu:
+            let style = settings.gpuStyle
             let tier = isPressure && snapshot.gpu.isAvailable ? AlertThresholds.gpuUsage.tier(for: snapshot.gpu.utilizationRatio) : 0
-            let text = snapshot.gpu.isAvailable ? "\(snapshot.gpu.utilizationPercentageInt)%" : "--%"
+            let pct = snapshot.gpu.isAvailable ? snapshot.gpu.utilizationPercentageInt : 0
+            let text = snapshot.gpu.isAvailable ? "\(pct)%" : "--%"
             return ModuleRenderModel(
                 module: .gpu,
-                content: .gpu(usageText: text),
+                content: .gpu(
+                    style: style,
+                    usageText: text,
+                    percent: style == .barAndPercent ? pct : 0
+                ),
                 alertTier: tier
             )
 
@@ -353,7 +389,7 @@ enum MonitorStatusRenderer {
                 module: .battery,
                 content: .battery(
                     style: style,
-                    wattsText: showPower ? MetricsFormatter.formatCompactWatts(bat) : "",
+                    wattsText: showPower ? MetricsFormatter.formatCompactWatts(bat, acPowerDisplay: settings.acPowerDisplay) : "",
                     percent: showPercent && bat.isPresent ? bat.capacityPercent : 0,
                     isCharging: bat.isPresent && bat.isCharging,
                     isExternal: showPower && bat.isPresent && bat.externalConnected
@@ -573,90 +609,44 @@ enum MonitorStatusRenderer {
                 guard modModel.alertTier != 0 || previous.modules[index] != modModel else { continue }
                 // 静态标题和箭头只画一次。配色、模块宽度或布局变化时会整体重建。
                 let dirty: NSRect
+                var drawStatic = false
                 switch modModel.content {
-                case .cpu, .gpu, .temperature:
+                case .cpu(style: .compact, _, _, _, _),
+                     .gpu(style: .compact, _, _),
+                     .temperature,
+                     .network(style: .downOnly, _, _, _),
+                     .disk(style: .combined, _, _):
                     dirty = rect.divided(atDistance: barHeight / 2, from: .minYEdge).slice
-                case .network:
+                case .network(style: .upDown, _, _, _):
                     dirty = rect.divided(atDistance: networkArrowWidth, from: .minXEdge).remainder
                 default:
-                    // 两侧多擦除 1pt，覆盖电池外框的描边。
+                    // 两侧多擦除 1pt，覆盖电池外框与竖条边缘。
                     dirty = rect.insetBy(dx: -1, dy: 0)
+                    drawStatic = true
                 }
                 NSGraphicsContext.current?.cgContext.clear(dirty)
-            }
-            let accentColor = accentColor(for: modModel.alertTier, fallback: primaryColor)
-
-            switch modModel.content {
-            case let .network(up, down, _):
-                drawDualSpeedBlock(
+                let accentColor = accentColor(for: modModel.alertTier, fallback: primaryColor)
+                drawModuleContent(
+                    modModel,
                     in: rect,
-                    topLabel: "↑", topValue: up,
-                    bottomLabel: "↓", bottomValue: down,
-                    labelFont: arrowFont, labelWidth: networkArrowWidth, drawLabels: previous == nil,
-                    primaryColor: primaryColor, labelColor: secondaryColor
-                )
-
-            case let .disk(read, write):
-                drawDualSpeedBlock(
-                    in: rect,
-                    topLabel: "R", topValue: read,
-                    bottomLabel: "W", bottomValue: write,
-                    labelFont: captionFont, labelWidth: 7.5,
-                    primaryColor: primaryColor, labelColor: secondaryColor
-                )
-
-            case let .cpu(usageText):
-                if previous == nil {
-                    drawLine("CPU", font: captionFont, color: secondaryColor,
-                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                }
-                drawLine(usageText, font: valueFont, color: accentColor,
-                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-            case let .gpu(usageText):
-                if previous == nil {
-                    drawLine("GPU", font: captionFont, color: secondaryColor,
-                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                }
-                drawLine(usageText, font: valueFont, color: accentColor,
-                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-            case let .temperature(caption, tempText):
-                if previous == nil {
-                    drawLine(caption, font: captionFont, color: secondaryColor,
-                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
-                }
-                drawLine(tempText, font: valueFont, color: accentColor,
-                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
-
-            case let .memory(style, percentText, sizeText, pressureText, percent):
-                drawMemoryBlock(
-                    in: rect,
-                    style: style,
-                    percentText: percentText,
-                    sizeText: sizeText,
-                    pressureText: pressureText,
-                    percent: percent,
-                    alertTier: modModel.alertTier,
+                    drawStatic: drawStatic,
+                    useDynamicColor: useDynamicColor,
+                    isDark: isDark,
                     primaryColor: primaryColor,
-                    captionColor: secondaryColor,
+                    secondaryColor: secondaryColor,
                     trackColor: trackColor,
                     accentColor: accentColor
                 )
-
-            case let .battery(style, wattsText, percent, isCharging, isExternal):
-                drawBatteryBlock(
+            } else {
+                let accentColor = accentColor(for: modModel.alertTier, fallback: primaryColor)
+                drawModuleContent(
+                    modModel,
                     in: rect,
-                    style: style,
-                    wattsText: wattsText,
-                    percent: percent,
-                    isCharging: isCharging,
-                    isExternal: isExternal,
-                    isTemplate: !useDynamicColor,
-                    alertTier: modModel.alertTier,
+                    drawStatic: true,
+                    useDynamicColor: useDynamicColor,
                     isDark: isDark,
                     primaryColor: primaryColor,
-                    captionColor: secondaryColor,
+                    secondaryColor: secondaryColor,
                     trackColor: trackColor,
                     accentColor: accentColor
                 )
@@ -668,6 +658,124 @@ enum MonitorStatusRenderer {
                 dividerColor.setFill()
                 NSBezierPath(rect: NSRect(x: dividerX, y: 4.5, width: dividerW, height: 13.0)).fill()
             }
+        }
+    }
+
+    private static func drawModuleContent(
+        _ modModel: ModuleRenderModel,
+        in rect: NSRect,
+        drawStatic: Bool,
+        useDynamicColor: Bool,
+        isDark: Bool,
+        primaryColor: NSColor,
+        secondaryColor: NSColor,
+        trackColor: NSColor,
+        accentColor: NSColor
+    ) {
+        switch modModel.content {
+        case let .network(style, up, down, _):
+            switch style {
+            case .upDown:
+                drawDualSpeedBlock(
+                    in: rect,
+                    topLabel: "↑", topValue: up,
+                    bottomLabel: "↓", bottomValue: down,
+                    labelFont: arrowFont, labelWidth: networkArrowWidth, drawLabels: drawStatic,
+                    primaryColor: primaryColor, labelColor: secondaryColor
+                )
+            case .downOnly:
+                if drawStatic {
+                    drawLine("NET", font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(down, font: speedFont, color: primaryColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+            }
+
+        case let .disk(style, read, write):
+            switch style {
+            case .readWrite:
+                drawDualSpeedBlock(
+                    in: rect,
+                    topLabel: "R", topValue: read,
+                    bottomLabel: "W", bottomValue: write,
+                    labelFont: captionFont, labelWidth: 7.5, drawLabels: drawStatic,
+                    primaryColor: primaryColor, labelColor: secondaryColor
+                )
+            case .combined:
+                if drawStatic {
+                    drawLine("DISK", font: captionFont, color: secondaryColor,
+                             in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+                }
+                drawLine(read, font: speedFont, color: primaryColor,
+                         in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+            }
+
+        case let .cpu(style, usageText, userText, sysText, percent):
+            drawCPUBlock(
+                in: rect,
+                style: style,
+                usageText: usageText,
+                userText: userText,
+                sysText: sysText,
+                percent: percent,
+                drawStatic: drawStatic,
+                captionColor: secondaryColor,
+                trackColor: trackColor,
+                accentColor: accentColor
+            )
+
+        case let .gpu(style, usageText, percent):
+            drawGPUBlock(
+                in: rect,
+                style: style,
+                usageText: usageText,
+                percent: percent,
+                drawStatic: drawStatic,
+                captionColor: secondaryColor,
+                trackColor: trackColor,
+                accentColor: accentColor
+            )
+
+        case let .temperature(caption, tempText):
+            if drawStatic {
+                drawLine(caption, font: captionFont, color: secondaryColor,
+                         in: NSRect(x: rect.minX, y: 11.4, width: rect.width, height: 9.0), align: .center)
+            }
+            drawLine(tempText, font: valueFont, color: accentColor,
+                     in: NSRect(x: rect.minX, y: 1.0, width: rect.width, height: 10.5), align: .center)
+
+        case let .memory(style, percentText, sizeText, pressureText, percent):
+            drawMemoryBlock(
+                in: rect,
+                style: style,
+                percentText: percentText,
+                sizeText: sizeText,
+                pressureText: pressureText,
+                percent: percent,
+                alertTier: modModel.alertTier,
+                primaryColor: primaryColor,
+                captionColor: secondaryColor,
+                trackColor: trackColor,
+                accentColor: accentColor
+            )
+
+        case let .battery(style, wattsText, percent, isCharging, isExternal):
+            drawBatteryBlock(
+                in: rect,
+                style: style,
+                wattsText: wattsText,
+                percent: percent,
+                isCharging: isCharging,
+                isExternal: isExternal,
+                isTemplate: !useDynamicColor,
+                alertTier: modModel.alertTier,
+                isDark: isDark,
+                primaryColor: primaryColor,
+                captionColor: secondaryColor,
+                trackColor: trackColor,
+                accentColor: accentColor
+            )
         }
     }
 
