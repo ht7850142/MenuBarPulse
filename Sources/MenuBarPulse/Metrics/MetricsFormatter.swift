@@ -71,13 +71,20 @@ enum MetricsFormatter {
         guard battery.isPresent, battery.watts.isFinite else { return "--W" }
         let absW = abs(battery.watts)
         if battery.externalConnected && !battery.isCharging && absW < 0.5 {
+            if let acPower = [battery.systemWatts, battery.dcInWatts]
+                .compactMap({ $0 })
+                .first(where: { $0.isFinite && $0 >= 0.2 }) {
+                return acPower >= 9.95
+                    ? String(format: "%.0fW", acPower.rounded())
+                    : String(format: "%.1fW", acPower)
+            }
             return battery.fullyCharged ? L10n.tr("battery.full") : L10n.tr("battery.hold")
         }
         if absW < 0.2 {
             return "0W"
         }
         let sign = battery.watts >= 0 ? "+" : "-"
-        if absW >= 10 {
+        if absW >= 9.95 {
             return String(format: "%@%.0fW", sign, absW.rounded())
         }
         return String(format: "%@%.1fW", sign, absW)

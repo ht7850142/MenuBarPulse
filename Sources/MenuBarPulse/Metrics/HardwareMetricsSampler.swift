@@ -236,8 +236,11 @@ extension SystemMetricsSampler {
             watts = Double(voltageMV) * Double(amperageMA) / 1_000_000.0
         }
 
-        let systemWatts = includeSystemPower ? sensors.smc.readSystemWatts() : nil
-        let dcInWatts = (includeSystemPower && externalConnected) ? sensors.smc.readDCInWatts() : nil
+        let onACIdle = externalConnected && !isCharging && abs(watts) < 0.5
+        let systemWatts = (includeSystemPower || onACIdle) ? sensors.smc.readSystemWatts() : nil
+        let dcInWatts = (externalConnected && (includeSystemPower || (onACIdle && systemWatts == nil)))
+            ? sensors.smc.readDCInWatts()
+            : nil
 
         let snapshot = BatterySnapshot(
             isPresent: true,

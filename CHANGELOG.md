@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.10 — 2027-01-01
+
+### English
+- **Live System Wattage on AC Hold / Full (`macmon` Parity)**: When plugged into AC power and not charging (`abs(watts) < 0.5W`, e.g., macOS 80% charge limit or full battery), MenuBarPulse now polls `AppleSMC` `PSTR` on the existing 2-second battery cadence and displays live unsigned whole-system wattage (e.g., `6.4W` / `14W`, matching `macmon`'s `Total`) instead of static `Hold` / `Full` text. Falls back to `PDTR` (`dcInWatts`) if `PSTR` is unavailable, and to `Hold` / `Full` if neither sensor returns data.
+- **Cleaner Wattage Rounding**: Adjusted integer rounding threshold from `10.0` to `9.95` across unsigned and signed wattage so `9.96W` formats as `10W` instead of `10.0W`.
+- **Tests & Showcase Refresh**: Added `acIdleCompactWattsShowsSystemPowerWithFallbacks()` covering `PSTR`, `PDTR` fallback, `Hold`/`Full` fallback, charging, discharging, and AC heavy-load net drain (`50` Debug / `48` Release tests passing), and refreshed `docs/assets/menubar-showcase.png` to display `AC / 8.6W`.
+
+### 简体中文
+- **插电暂停 / 满电时显示整机实时功耗（对齐 `macmon`）**：在接通电源且未充电（`abs(watts) < 0.5W`，如 macOS 80% 充电上限或已满电）时，复用现有 2 秒电池采样窗口读取 `AppleSMC` 整机功耗 `PSTR`（与 `macmon` 的 `Total` 口径一致），在状态栏与概览中直接显示无符号实时瓦数（如 `6.4W` / `14W`）；若 `PSTR` 不可用则回退至 `PDTR`，两者均不可用时回退至 `暂停` / `满电`。
+- **功率小数位取整优化**：将整数/一位小数切换阈值由 `10.0` 调整为 `9.95`，避免 `9.96W` 显示为 `10.0W`。
+- **单元测试与展示图刷新**：新增 `acIdleCompactWattsShowsSystemPowerWithFallbacks()` 覆盖 `PSTR`、`PDTR` 回退、`暂停` / `满电` 回退及充放电/插电高负载倒扣场景（Debug `50` 项 / Release `48` 项全部通过），并刷新 `docs/assets/menubar-showcase.png` 展示 `AC / 8.6W`。
+
+---
+
 ## v1.3.9 — 2027-01-01
 
 ### English

@@ -48,7 +48,7 @@
 
 ## 实测表现
 
-在 Apple M5（`macOS 27.3.1`，Release `v1.3.9`）上的实测数据：
+在 Apple M5（`macOS 27.3.1`，Release `v1.3.10`）上的实测数据：
 
 | 指标 | 实测值 |
 | :--- | :--- |
@@ -84,7 +84,7 @@
 - **实时网速** — 双行 `↑ / ↓` 等宽数字，自带 `< 512 B/s` 底噪归零防止无效重绘；支持**仅主网卡（默认路由，VPN `utun*` 自动回退物理网卡）**或**全部物理网卡**统计。
 - **CPU 占用（`CPU`）与独立 CPU 温度（`CPU T`）** — `CPU` 采用与 `GPU` 完全一致的干净双行排版，温度拆分为独立模块，动态扫描 **`AppleSMC` 核心 die 传感器**（`Te*` 能效核 + `Tp*`/`Tc*` 性能核，最多 10 个活跃核传感器，与 `macmon` 误差 `< 1°C`——主动规避 `IOHID PMU2` 偏低 10–15°C 问题，且在 Apple Silicon 上完全不初始化 `IOHIDEventSystemClient`；4 秒节流）。
 - **内存与压力** — 对齐活动监视器口径（`App + 联动 + 压缩`），默认将占用与 macOS 内核压力（`100 - kern.memorystatus_level`，以 `PR / XX%` 紧贴展示）合并为单个**进度条 + 占用 + 压力**模块，共提供 8 种样式（含紧凑的「进度条 + 压力% + 大小」「进度条 + 占用% + 压力%」「进度条 + 百分比 + 大小」）。
-- **电池与 SMC 秒级功耗** — 电池内显电量（带防遮挡镂空）+ 充电闪电 + **`AppleSMC` 2 秒实时功率**（支持 macOS 原生 80% 充电上限显示 `暂停` / `Hold`，充满显示 `满电` / `Full`）。
+- **电池与 SMC 秒级功耗** — 电池内显电量（带防遮挡镂空）+ 充电闪电 + **`AppleSMC` 2 秒实时功率**（放电 `-W` / 充电 `+W`；插电暂停/满电如 macOS 80% 充电上限时，直接显示 **`AppleSMC` 整机实时功率 `PSTR`**，口径对齐 `macmon` 的 `Total`，不可用时自动回退至 `PDTR` 或 `暂停` / `满电`）。
 - **可选模块（5×2 对称开关网格）** — 支持按需开启**磁盘读写（`R / W`）**、**GPU 占用（`GPU`）**、**GPU 温度（`GPU T`）**、**硬盘温度（`SSD`）** 与 **电池温度（`BAT T`）**，默认关闭。
 - **智能高负载着色（正常保持黑白原样）** — 日常低负载保持干净单色，升高时字体/进度条自动按阈值变色：
 
@@ -145,7 +145,7 @@
 
 ### 方式一：直接下载发布包（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.9-macos.zip`。
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.10-macos.zip`。
 2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
 3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
 
@@ -197,7 +197,7 @@ cd MenuBarPulse
 | **内存 / 缓存 / Swap / 压力** | `host_statistics64`、`vm.swapusage`、`kern.memorystatus_vm_pressure_level`、`kern.memorystatus_level` | 常规每秒；Swap/压力 `≥ 4 秒` 或展开时 |
 | **实时网速 / 主网卡 / IP** | `sysctl(NET_RT_IFLIST2)`、`SCDynamicStore`、`getifaddrs` | `1 / 2 / 3 秒`；IP 展开时读取 |
 | **磁盘读写 / 温度 / 空间** | `IOBlockStorageDriver`、`AppleSMC`（`TH*` / `TN*`）、`URLResourceValues`（`/`） | 读写按需；空间 `≥ 30 秒` 且展开时 |
-| **电池 / 健康度 / 功耗 / 输入** | `AppleSmartBattery` + `AppleSMC`（`B0AV` / `B0AC` / `PSTR` / `PDTR` / `TB*`） | `≥ 2 秒`；健康度/mAh `≥ 30 秒`；`PSTR`/`PDTR` 展开时 |
+| **电池 / 健康度 / 功耗 / 输入** | `AppleSmartBattery` + `AppleSMC`（`B0AV` / `B0AC` / `PSTR` / `PDTR` / `TB*`） | `≥ 2 秒`；健康度/mAh `≥ 30 秒`；`PSTR` 在插电暂停/满电或展开时采集；`PDTR` 在展开或 `PSTR` 不可用时兜底 |
 | **系统负载 / 降频 / 风扇** | `getloadavg`、`ProcessInfo.thermalState`、`AppleSMC`（`FNum` / `F*Ac`） | 仅展开「概览」时 |
 | **去重内存 Top 3 排行** | `proc_pid_rusage` + `/usr/bin/footprint`（最多并发预采 3 组） | 概览停留 350 毫秒后按需加载（缓存 15 秒），手动刷新立即执行 |
 | **全局快捷键（`⌃⌥H`）** | Carbon `RegisterEventHotKey` | 零轮询 |

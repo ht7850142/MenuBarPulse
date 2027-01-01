@@ -152,3 +152,38 @@ import Testing
         #expect(!ephemeral.isEnabled)
     }
 }
+
+@Test func acIdleCompactWattsShowsSystemPowerWithFallbacks() {
+    func bat(
+        watts: Double = 0,
+        systemWatts: Double? = nil,
+        dcInWatts: Double? = nil,
+        isCharging: Bool = false,
+        external: Bool = true,
+        full: Bool = false
+    ) -> BatterySnapshot {
+        BatterySnapshot(
+            isPresent: true,
+            watts: watts,
+            systemWatts: systemWatts,
+            isCharging: isCharging,
+            externalConnected: external,
+            fullyCharged: full,
+            capacityPercent: full ? 100 : 80,
+            timeRemainingMinutes: nil,
+            cycleCount: 3,
+            adapterWatts: external ? 60 : 0,
+            dcInWatts: dcInWatts
+        )
+    }
+
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: 6.36, dcInWatts: 10.12)) == "6.4W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: 14.43)) == "14W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: 9.96)) == "10W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(systemWatts: nil, dcInWatts: 11.58)) == "12W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(full: false)) == L10n.tr("battery.hold"))
+    #expect(MetricsFormatter.formatCompactWatts(bat(full: true)) == L10n.tr("battery.full"))
+    #expect(MetricsFormatter.formatCompactWatts(bat(watts: 38.2, systemWatts: 14.0, isCharging: true)) == "+38W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(watts: -8.34, systemWatts: 8.5, external: false)) == "-8.3W")
+    #expect(MetricsFormatter.formatCompactWatts(bat(watts: -4.2, systemWatts: 34.0, isCharging: false, external: true)) == "-4.2W")
+}

@@ -630,6 +630,7 @@ enum DebugCLI {
                 pressurePct: Int,
                 batPct: Int,
                 watts: Double,
+                systemWatts: Double? = nil,
                 charging: Bool = false,
                 external: Bool = false,
                 full: Bool = false
@@ -641,20 +642,20 @@ enum DebugCLI {
                     memory: MemorySnapshot(totalBytes: total, appBytes: used, wiredBytes: 0, compressedBytes: 0, cachedBytes: 0, usedBytes: used, pressureLevel: pressureLevel, pressurePercent: pressurePct),
                     network: NetworkSnapshot(uploadBytesPerSec: 2048, downloadBytesPerSec: 3994, sessionUploadBytes: 0, sessionDownloadBytes: 0, activeInterfaces: ["en0"]),
                     disk: DiskIOSnapshot(readBytesPerSec: 0, writeBytesPerSec: 0, sessionReadBytes: 0, sessionWriteBytes: 0, temperatureCelsius: ssdTemp),
-                    battery: BatterySnapshot(isPresent: true, watts: watts, systemWatts: nil, isCharging: charging, externalConnected: external, fullyCharged: full, capacityPercent: batPct, timeRemainingMinutes: nil, cycleCount: 3, adapterWatts: external ? 60 : 0, temperatureCelsius: batTemp),
+                    battery: BatterySnapshot(isPresent: true, watts: watts, systemWatts: systemWatts, isCharging: charging, externalConnected: external, fullyCharged: full, capacityPercent: batPct, timeRemainingMinutes: nil, cycleCount: 3, adapterWatts: external ? 60 : 0, temperatureCelsius: batTemp),
                     gpu: GPUSnapshot(isAvailable: true, utilizationRatio: gpu, rendererRatio: gpu, tilerRatio: gpu * 0.5, inUseMemoryBytes: nil, modelName: "Apple M5", temperatureCelsius: gpuTemp)
                 )
             }
 
             let showcaseRows: [(AppLanguage, Bool, DisplaySettings, MetricsSnapshot)] = [
-                (.zhHans, false, makeSettings(), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
+                (.zhHans, false, makeSettings(), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, systemWatts: 8.6, external: true)),
                 (.zhHans, true, makeSettings(), makeSnap(cpu: 0.62, cpuTemp: 68, memUsedGB: 16.8, pressureLevel: 2, pressurePct: 72, batPct: 25, watts: -7.8)),
                 (.zhHans, false, makeSettings(), makeSnap(cpu: 0.82, cpuTemp: 84, memUsedGB: 19.2, pressureLevel: 2, pressurePct: 64, batPct: 15, watts: -12.4)),
                 (.zhHans, true, makeSettings(), makeSnap(cpu: 0.95, cpuTemp: 94, memUsedGB: 22.1, pressureLevel: 4, pressurePct: 89, batPct: 8, watts: -16.2)),
                 (.zhHans, false, makeSettings(), makeSnap(cpu: 0.18, cpuTemp: 48, memUsedGB: 12.5, pressureLevel: 1, pressurePct: 21, batPct: 62, watts: 38.2, charging: true, external: true)),
-                (.zhHans, false, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.24, gpuTemp: 42, ssdTemp: 31, batTemp: 22, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
-                (.zhHans, true, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.86, gpuTemp: 84, ssdTemp: 64, batTemp: 41, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true)),
-                (.en, false, makeSettings(memStyle: .barPercentAndBytes), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, external: true))
+                (.zhHans, false, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.24, gpuTemp: 42, ssdTemp: 31, batTemp: 22, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, systemWatts: 8.6, external: true)),
+                (.zhHans, true, makeSettings(gpu: true, temps: true), makeSnap(cpu: 0.14, cpuTemp: 46, gpu: 0.86, gpuTemp: 84, ssdTemp: 64, batTemp: 41, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, systemWatts: 8.6, external: true)),
+                (.en, false, makeSettings(memStyle: .barPercentAndBytes), makeSnap(cpu: 0.14, cpuTemp: 46, memUsedGB: 10.3, pressureLevel: 1, pressurePct: 18, batPct: 80, watts: 0, systemWatts: 8.6, external: true))
             ]
 
             let scale: CGFloat = 2.0

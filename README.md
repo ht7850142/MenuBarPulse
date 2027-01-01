@@ -48,7 +48,7 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.9`):
+Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.10`):
 
 | Metric | Value |
 | :--- | :--- |
@@ -84,7 +84,7 @@ Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.9`):
 - **Network Speed** — Real-time `↑ / ↓` throughput with `< 512 B/s` idle noise floor (prevents pointless redraws). Filter to **primary default-route interface** (with graceful fallback when routed through VPN `utun*`) or **all physical interfaces**.
 - **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile reading dynamic **`AppleSMC` core die sensors** (`Te*` E-cores + `Tp*`/`Tc*` P-cores, up to 10 active sensors, matching `macmon` within `< 1°C` — avoids the `IOHID PMU2` 10–15°C under-reading and skips `IOHIDEventSystemClient` on Apple Silicon; throttled every 4s).
 - **Memory & Pressure** — Activity Monitor formula (`App + Wired + Compressed`) merged with macOS kernel pressure (`100 - kern.memorystatus_level`, shown as `PR / XX%`) in one default **Bar + Usage + Pressure** tile (8 display styles available, including compact `Bar + Pressure % + Size`, `Bar + Usage % + Pressure %`, and `Bar + Percent + Size`).
-- **Battery & Live SMC Wattage** — Inner percentage inside a crisp battery silhouette + charging bolt + **2s real-time `AppleSMC` wattage** (`Hold` on macOS 80% charge limit / `Full` when charged / `-W` discharging / `+W` charging).
+- **Battery & Live SMC Wattage** — Inner percentage inside a crisp battery silhouette + charging bolt + **2s real-time `AppleSMC` wattage** (`-W` discharging / `+W` charging; when plugged into AC and paused/full such as macOS 80% charge limit, shows live whole-system power **`PSTR`** matching `macmon`'s `Total`, falling back to `PDTR` or `Hold` / `Full` if unavailable).
 - **Optional Modules (5×2 Settings Grid)** — Toggle **Disk I/O** (`R / W`), **GPU Usage** (`GPU`), **GPU Temp** (`GPU T`), **SSD Temp** (`SSD`), and **Battery Temp** (`BAT T`), all off by default.
 - **High-Load Color Alerts (Normal = Clean Monochrome)** — Stays crisp monochrome during normal use and tints metric text/bars automatically when load rises:
 
@@ -145,7 +145,7 @@ Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.9`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.3.9-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.3.10-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -197,7 +197,7 @@ To build a versioned release archive with SHA-256 checksum:
 | **Memory, Cache, Swap & Pressure** | `host_statistics64`, `vm.swapusage`, `kern.memorystatus_vm_pressure_level`, `kern.memorystatus_level` | RAM every tick; Swap/Pressure `≥ 4s` or on UI open |
 | **Network Speed & Primary NIC** | `sysctl(NET_RT_IFLIST2)`, `SCDynamicStore`, `getifaddrs` | `1 / 2 / 3s`; IP on UI open |
 | **Disk I/O, Temp & Capacity** | `IOBlockStorageDriver`, `AppleSMC` (`TH*` / `TN*`), `URLResourceValues` (`/`) | I/O when visible; space `≥ 30s` on UI open |
-| **Battery, Health, Power & DC-In** | `AppleSmartBattery` + `AppleSMC` (`B0AV`, `B0AC`, `PSTR`, `PDTR`, `TB*`) | `≥ 2s`; Health/mAh `≥ 30s`; `PSTR`/`PDTR` on UI open |
+| **Battery, Health, Power & DC-In** | `AppleSmartBattery` + `AppleSMC` (`B0AV`, `B0AC`, `PSTR`, `PDTR`, `TB*`) | `≥ 2s`; Health/mAh `≥ 30s`; `PSTR` on AC hold/full or UI open; `PDTR` on UI open (or `PSTR` fallback) |
 | **Load Avg, Thermal State & Fan** | `getloadavg`, `ProcessInfo.thermalState`, `AppleSMC` (`FNum` / `F*Ac`) | Only while Overview is open |
 | **Deduplicated Top 3 Memory** | `proc_pid_rusage` + `/usr/bin/footprint` (up to 3 groups in parallel) | After 350 ms on Overview (15 s cache), immediate on manual refresh |
 | **Global Hotkey (`⌃⌥H`)** | Carbon `RegisterEventHotKey` | Zero polling |
