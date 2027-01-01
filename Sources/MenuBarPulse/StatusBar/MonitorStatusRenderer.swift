@@ -70,9 +70,14 @@ enum MonitorStatusRenderer {
     static let darkBatteryYellowDigitColor: NSColor = NSColor(white: 0.10, alpha: 1.0)
     static let whiteDigitColor: NSColor = .white
 
+    private static let deviceRGBColorSpace = CGColorSpaceCreateDeviceRGB()
+    private static let deviceGrayColorSpace = CGColorSpaceCreateDeviceGray()
+
     static var attrCache: [AttrCacheKey: [NSAttributedString.Key: Any]] = [:]
     static var measureAttrCache: [ObjectIdentifier: [NSAttributedString.Key: Any]] = [:]
+    static var strokeAttrCache: [ObjectIdentifier: [NSAttributedString.Key: Any]] = [:]
     static var lineCache: [LineKey: (NSAttributedString, NSSize)] = [:]
+    static var warmLineCache: [LineKey: (NSAttributedString, NSSize)] = [:]
     static let maxAttrCacheEntries = 128
 
     static let speedFont = NSFont.monospacedDigitSystemFont(ofSize: 8.5, weight: .medium)
@@ -477,7 +482,7 @@ enum MonitorStatusRenderer {
             guard size.width > 0, scale == 1 || scale == 2 || scale == 3,
                   let rgb = CGContext(
                     data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
-                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                    bitsPerComponent: 8, bytesPerRow: 0, space: deviceRGBColorSpace,
                     bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
                   ) else { return nil }
             self.size = size
@@ -511,18 +516,28 @@ enum MonitorStatusRenderer {
             update(model: model, settings: settings, palette: .template)
 
             let rgb = graphics.cgContext
-            guard let pixels = rgb.data,
-                  let mask = CGContext(
-                    data: nil, width: rgb.width, height: rgb.height,
-                    bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
-                    bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
-                  ), let output = mask.data else { return nil }
-            // 上面的 little-endian premultipliedFirst 以 BGRA 存放，直接抽取第 4 字节。
-            let h = vImagePixelCount(rgb.height), w = vImagePixelCount(rgb.width)
-            var source = vImage_Buffer(data: pixels, height: h, width: w, rowBytes: rgb.bytesPerRow)
-            var result = vImage_Buffer(data: output, height: h, width: w, rowBytes: mask.bytesPerRow)
-            let status = vImageExtractChannel_ARGB8888(&source, &result, 3, vImage_Flags(kvImageDoNotTile))
-            guard status == kvImageNoError, let alpha = mask.makeImage() else { return nil }
+            guard let pixels = rgb.data else { return nil }
+            let width = rgb.width
+            let height = rgb.height
+            let h = vImagePixelCount(height), w = vImagePixelCount(width)
+            // 每帧独立分配不可变像素缓冲，避免共享可变缓冲覆盖此前已返回的 NSImage 帧。
+            var alphaData = Data(count: width * height)
+            let status = alphaData.withUnsafeMutableBytes { outBuf -> vImage_Error in
+                guard let output = outBuf.baseAddress else { return kvImageMemoryAllocationError }
+                // 上面的 little-endian premultipliedFirst 以 BGRA 存放，直接抽取第 4 字节。
+                var source = vImage_Buffer(data: pixels, height: h, width: w, rowBytes: rgb.bytesPerRow)
+                var result = vImage_Buffer(data: output, height: h, width: w, rowBytes: width)
+                return vImageExtractChannel_ARGB8888(&source, &result, 3, vImage_Flags(kvImageDoNotTile))
+            }
+            guard status == kvImageNoError,
+                  let provider = CGDataProvider(data: alphaData as CFData),
+                  let alpha = CGImage(
+                    width: width, height: height,
+                    bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: width,
+                    space: deviceGrayColorSpace,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.alphaOnly.rawValue),
+                    provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
+                  ) else { return nil }
             let image = NSImage(cgImage: alpha, size: size)
             image.isTemplate = true
             return image
@@ -688,6 +703,20 @@ enum MonitorStatusRenderer {
         }
         let attrs: [NSAttributedString.Key: Any] = [.font: font]
         measureAttrCache[key] = attrs
+        return attrs
+    }
+
+    static func strokeAttributes(font: NSFont) -> [NSAttributedString.Key: Any] {
+        let key = ObjectIdentifier(font)
+        if let cached = strokeAttrCache[key] {
+            return cached
+        }
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .strokeColor: NSColor.black,
+            .strokeWidth: 16.0
+        ]
+        strokeAttrCache[key] = attrs
         return attrs
     }
 }

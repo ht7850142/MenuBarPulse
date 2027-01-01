@@ -1,5 +1,29 @@
 # Changelog / 更新日志
 
+## v1.3.9 — 2027-01-01
+
+### English
+- **Five Low-Level Efficiency & Safety Optimizations**:
+  - Skipped background `perCoreRatios` computation and per-second `currPerCore` allocations while Overview is closed while updating `prevPerCoreTicks` in place so core bars remain accurate on frame 1 when opened.
+  - Cached `IOBlockStorageDriver` handles in `HardwareMetricsSampler` with 30-second refresh, hot-unplug retry, and sleep/deinit cleanup.
+  - Reused static `deviceRGB` / `deviceGray` `CGColorSpace` instances and replaced temporary alpha `CGContext` allocation in `SlotCanvas.templateImage` with an immutable `Data` buffer + `CGDataProvider` + `CGImage` (byte-identical pixels across 1x/2x/3x).
+  - Upgraded `MonitorModuleDrawing` to a two-generation (`lineCache` + `warmLineCache`) line cache so transient network speeds do not evict hot static labels, and cached battery cutout stroke attributes.
+  - Added `deinit` fallback cleanup in `GlobalHotKey` using `nonisolated(unsafe)` Carbon handles.
+- **Expanded Tests**: Added unit tests verifying warm in-place CPU baselines, generational line-cache promotion, stroke attribute caching, and `GlobalHotKey` deallocation safety (`49` tests in Debug, `47` in Release).
+- **Upgraded Bilingual Documentation**: Added CI badge, transparent two-tier memory reporting (`~10–14 MB` idle / `~23–40 MB` post-dashboard, `< 0.1 MB` app-owned Swift objects, `0` leaks), an objective comparison table, accurate `AppleSMC` core-die temperature details (up to 10 active sensors, matching `macmon`), and the full list of Overview popover metrics.
+
+### 简体中文
+- **5 项底层能效与健壮性优化**：
+  - 概览面板关闭时跳过单核 `perCoreRatios` 计算与每秒 `currPerCore` 堆分配，原地更新 `prevPerCoreTicks` 基线确保展开首帧即有数据。
+  - 在 `HardwareMetricsSampler` 中缓存 `IOBlockStorageDriver` 句柄（30 秒周期刷新，支持热拔插失效重连及休眠/析构释放）。
+  - 复用静态 `deviceRGB` / `deviceGray` `CGColorSpace`，并将 `SlotCanvas.templateImage` 中的临时灰度 `CGContext` 替换为不可变像素 `Data` + `CGDataProvider` + `CGImage`（1x/2x/3x 像素完全一致）。
+  - 将 `MonitorModuleDrawing` 文本缓存升级为双代机制（`lineCache` + `warmLineCache`），避免高频变动的网速冲掉固定标签，并缓存电池镂空描边属性字典。
+  - 为 `GlobalHotKey` 补充 `nonisolated(unsafe)` 句柄的 `deinit` 兜底注销逻辑。
+- **补充单元测试**：新增原地 CPU 基线、双代文本缓存晋升、描边属性缓存与 `GlobalHotKey` 析构安全测试（Debug `49` 项 / Release `47` 项全部通过）。
+- **升级中英文文档**：补充 GitHub Actions CI 徽章、两段式实测内存说明（纯状态栏 `~10–14 MB` / 点开面板后平台期 `~23–40 MB`，业务对象 `< 0.1 MB`，`0` 泄漏）、同类工具横向对比表、准确的 `AppleSMC` 核心温度说明（最多 10 个活跃核传感器，贴近 `macmon`）以及完整的概览详情清单。
+
+---
+
 ## v1.3.8 — 2027-01-01
 
 ### English

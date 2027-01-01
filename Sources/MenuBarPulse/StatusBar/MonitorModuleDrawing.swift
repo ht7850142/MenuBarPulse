@@ -17,10 +17,18 @@ extension MonitorStatusRenderer {
         let size: NSSize
         if let cached = lineCache[key] {
             (str, size) = cached
+        } else if let warm = warmLineCache[key] {
+            (str, size) = warm
+            if lineCache.count >= maxAttrCacheEntries {
+                warmLineCache = lineCache
+                lineCache.removeAll(keepingCapacity: true)
+            }
+            lineCache[key] = warm
         } else {
             str = NSAttributedString(string: text, attributes: textAttributes(font: font, color: color))
             size = str.size()
             if lineCache.count >= maxAttrCacheEntries {
+                warmLineCache = lineCache
                 lineCache.removeAll(keepingCapacity: true)
             }
             lineCache[key] = (str, size)
@@ -364,11 +372,7 @@ extension MonitorStatusRenderer {
                 if straddlesBoundary {
                     NSGraphicsContext.saveGraphicsState()
                     NSGraphicsContext.current?.compositingOperation = .clear
-                    glyph.draw(at: glyphOrigin, withAttributes: [
-                        .font: font,
-                        .strokeColor: NSColor.black,
-                        .strokeWidth: 16.0
-                    ])
+                    glyph.draw(at: glyphOrigin, withAttributes: strokeAttributes(font: font))
                     NSGraphicsContext.restoreGraphicsState()
                 }
                 glyph.draw(at: glyphOrigin, withAttributes: textAttributes(font: font, color: primaryColor))

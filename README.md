@@ -9,7 +9,8 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![Bundle Size](https://img.shields.io/badge/Bundle-~808%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![CI](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml/badge.svg)](https://github.com/ht7850142/MenuBarPulse/actions/workflows/ci.yml)
+[![Bundle Size](https://img.shields.io/badge/Bundle-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Permissions](https://img.shields.io/badge/Permissions-Zero-30D158)](#zero-permission-architecture)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -47,18 +48,33 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
+Measured on Apple M5 (`macOS 27.3.1`, Release build `v1.3.9`):
 
 | Metric | Value |
 | :--- | :--- |
-| **App Bundle Size** | `808 KB` (executable `484 KB` + icon `268 KB` + 4 `.lproj` bundles) |
+| **App Bundle Size** | `812 KB` (executable `485 KB` + icon `268 KB` + 4 `.lproj` bundles) |
 | **Release Archive (`.zip`)** | `~497 KB` |
-| **Idle Memory (`footprint`)** | `14 MB` idle (`15 MB` peak; popover views release 30s after close) |
+| **Idle Memory (`footprint`)** | `~10–14 MB` (menu bar only); plateaus at `~23–40 MB` after opening the frosted-glass Dashboard + Settings* |
+| **App-Owned Swift Objects** | **`< 0.1 MB`** (`0 MB` long-run growth over hours; popover views release 30s after close) |
 | **Idle CPU Usage** | `0.0% – 0.4%` (pauses to `0%` on sleep / lock / display off) |
 | **Memory Leaks (`leaks`)** | `0 leaks for 0 total leaked bytes` |
 | **Default Menu Bar Width** | `222.0 pt` (Network + `CPU` + `CPU T` + 3-in-1 Memory & Pressure + Battery & Watts; compact `196.0 pt` style available) |
 | **Permissions Required** | **None** (zero Accessibility, Screen Recording, or network access) |
 | **Third-Party Dependencies** | **Zero** |
+
+> *The step from `~10–14 MB` to `~23–40 MB` happens once when macOS loads native `NSSwitch` / `NSSegmentedControl` / CoreUI / Metal / CoreSVG system caches and malloc regions for the popover. Repeated open/close cycles and multi-hour uptime stay flat on that plateau with `0` leaks.
+
+### How It Compares
+
+| Tool | Bundle Size | Typical Memory* | Permissions | Monitor + Collapser | 3rd-Party Deps | License |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **MenuBarPulse** | **`812 KB`** | **`~10–14 MB`** idle (`~23–40 MB` post-dashboard) | **Zero** | **Yes (2-in-1)** | **Zero** | MIT |
+| Stats | Larger suite | Higher (multi-module) | None / optional | Monitor only | Yes | MIT |
+| iStat Menus | Larger suite | Higher (helper daemon) | Optional / helper | Monitor only | Commercial | Proprietary |
+| Hidden Bar | Lightweight | Low | Zero | Collapser only | Minimal | MIT |
+| Ice | Moderate | Moderate | Screen Recording (macOS 15+) | Collapser only | Yes | GPL-3.0 |
+
+> *Qualitative reference comparison based on typical default configurations; exact footprint varies by enabled modules and macOS version.
 
 ---
 
@@ -66,7 +82,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
 
 ### 1. Compact Menu Bar Monitor (Always Visible)
 - **Network Speed** — Real-time `↑ / ↓` throughput with `< 512 B/s` idle noise floor (prevents pointless redraws). Filter to **primary default-route interface** (with graceful fallback when routed through VPN `utun*`) or **all physical interfaces**.
-- **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile (capped at 6 evenly spaced sensors, throttled every 4s).
+- **CPU Usage (`CPU`) & Independent CPU Temp (`CPU T`)** — Clean two-line `CPU` tile matching `GPU`, paired with a separate toggleable `CPU T` tile reading dynamic **`AppleSMC` core die sensors** (`Te*` E-cores + `Tp*`/`Tc*` P-cores, up to 10 active sensors, matching `macmon` within `< 1°C` — avoids the `IOHID PMU2` 10–15°C under-reading and skips `IOHIDEventSystemClient` on Apple Silicon; throttled every 4s).
 - **Memory & Pressure** — Activity Monitor formula (`App + Wired + Compressed`) merged with macOS kernel pressure (`100 - kern.memorystatus_level`, shown as `PR / XX%`) in one default **Bar + Usage + Pressure** tile (8 display styles available, including compact `Bar + Pressure % + Size`, `Bar + Usage % + Pressure %`, and `Bar + Percent + Size`).
 - **Battery & Live SMC Wattage** — Inner percentage inside a crisp battery silhouette + charging bolt + **2s real-time `AppleSMC` wattage** (`Hold` on macOS 80% charge limit / `Full` when charged / `-W` discharging / `+W` charging).
 - **Optional Modules (5×2 Settings Grid)** — Toggle **Disk I/O** (`R / W`), **GPU Usage** (`GPU`), **GPU Temp** (`GPU T`), **SSD Temp** (`SSD`), and **Battery Temp** (`BAT T`), all off by default.
@@ -97,10 +113,11 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
 ### 3. Frosted-Glass Dashboard (`NSPopover`)
 - **Overview Tab**:
   - **60-sample CoreGraphics sparklines** for CPU, GPU, memory, and network traffic. Hover to see each value and its age based on the actual sample time, including after a refresh interval change or a screen lock.
-  - **Per-core CPU bars** with hover tooltip (`Core N: X%`) and chip topology subtitle (e.g., `Apple M5 · 10 cores (4P+6E)`).
-  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, and **Memory Pressure badge** (e.g., `Normal 18%` / `Warn` / `High`, matching `100 - kern.memorystatus_level`), with a dual-curve pressure line on the Memory sparkline and merged directly into the menu bar Memory tile.
-  - **Primary NIC & Click-to-Copy LAN IPv4**, plus Disk I/O rates and session totals.
-  - **Battery Health %**, live whole-machine power (`PSTR`), adapter wattage, cycle count, and time remaining.
+  - **Per-core CPU bars** with hover tooltip (`Core N: X%`), chip topology subtitle (e.g., `Apple M5 · 10 cores (4P+6E)`), **CPU peak & E/P cluster temps**, **fan RPM** (when present), thermal-throttle indicator, and **Load Average (`1m / 5m / 15m`)**.
+  - **GPU stages & VRAM** — Render and Tiler utilization alongside `In-Use / Alloc` unified graphics memory.
+  - **Segmented Memory Bar** (App / Wired / Compressed), **Swap usage**, **file cache & kernel free margin**, and **Memory Pressure badge** (e.g., `Normal 18%` / `Warn` / `High`, matching `100 - kern.memorystatus_level`), with a dual-curve pressure line on the Memory sparkline and merged directly into the menu bar Memory tile.
+  - **Primary NIC & Click-to-Copy LAN IPv4**, Disk I/O rates and session totals, plus **root volume free/total space & used %**.
+  - **Battery Health %**, capacity (`mAh`), **`DC-In` input wattage (`PDTR`)**, live whole-machine power (`PSTR`), adapter wattage, cycle count, time remaining, and **system uptime**.
   - **Top 3 Processes** loads on demand and caches complete results for 15 seconds. It uses **`/usr/bin/footprint`** to verify memory use across processes. Timeouts and failed checks show “Partial results” or “No data.” Click Refresh to retry or select a row to focus the app.
 - **Settings Tab**:
   - Modern macOS native **`NSSwitch`** toggles that update live **without closing the popover**.
@@ -110,7 +127,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
 - **Incremental menu bar drawing** — Only changed values and active alerts are redrawn. Icons reuse fixed captions, network arrows, and dividers until the appearance changes. AppKit draws at the local resolution on displays with different backing scales. Sampling intervals stay the same.
 - **Coalesced refreshes** — While the main thread is busy, the app queues at most one refresh and keeps the last 60 readings. Charts catch up with valid samples and the menu bar displays the latest reading.
 - **On-demand panels** — Opening the popover loads only the selected tab. Reopening within 30 seconds reuses the panel. After that, the window and views are released while the selected tab and metric history are retained.
-- **On-Demand Polling** — Disabled modules are never polled; GPU, Swap, Memory Pressure, `PSTR` system watts, and LAN IP are only queried when visible or when the dashboard/menu is open.
+- **On-Demand Polling & Cached Handles** — Disabled modules are never polled; GPU, Swap, Memory Pressure, `PSTR` system watts, disk space, and LAN IP are only queried when visible or when the dashboard/menu is open. Background ticks skip per-core array allocations (keeping tick baselines warm in-place for instant Overview opening), cache `IOBlockStorageDriver` handles, use generational line caching with cached color spaces for status bar drawing, and release global hotkey handlers safely in `deinit`.
 - **Smart Sleep & Low Power** — Stops sampling automatically on system sleep, display sleep, screen lock, and user switch; automatically doubles refresh interval when macOS Low Power Mode is enabled.
 - **4 Languages + Optical CJK Sizing** — Ships with **English**, **简体中文**, **繁體中文**, and **日本語**, with refined optical font scaling tailored specifically for CJK characters.
 
@@ -128,7 +145,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.8`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.3.8-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.3.9-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -153,7 +170,7 @@ To build a versioned release archive with SHA-256 checksum:
 ./scripts/package_release.sh
 ```
 
-> **Note on Mac App Store**: Because MenuBarPulse reads live `AppleSMC` power, `IOHID` thermal sensors, and deduplicated cross-process `footprint`, it is distributed directly via GitHub rather than the sandboxed Mac App Store.
+> **Note on Mac App Store**: Because MenuBarPulse reads live `AppleSMC` core die sensors and power plus deduplicated cross-process `footprint`, it is distributed directly via GitHub rather than the sandboxed Mac App Store.
 
 ---
 

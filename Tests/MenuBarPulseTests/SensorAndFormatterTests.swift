@@ -1,3 +1,4 @@
+import AppKit
 import Testing
 @testable import MenuBarPulse
 
@@ -71,4 +72,83 @@ import Testing
     )
     #expect(!desktop.isPresent)
     #expect(desktop.systemWatts == 18.5)
+}
+
+@Test func cpuPerCoreRatiosSkippedWhenDetailsDisabledAndReadyImmediatelyOnOpen() {
+    let sampler = SystemMetricsSampler()
+    let t1 = sampler.sampleCPU(includeLoad: true, includeTemp: false, includeDetails: false, forceSlow: false, now: 1.0)
+    #expect(t1.perCoreRatios.isEmpty)
+
+    let t2 = sampler.sampleCPU(includeLoad: true, includeTemp: false, includeDetails: false, forceSlow: false, now: 2.0)
+    #expect(t2.perCoreRatios.isEmpty)
+
+    let t3 = sampler.sampleCPU(includeLoad: true, includeTemp: false, includeDetails: true, forceSlow: false, now: 3.0)
+    #expect(!t3.perCoreRatios.isEmpty)
+    #expect(t3.perCoreRatios.allSatisfy { $0.isFinite && (0.0...1.0).contains($0) })
+
+    let t4 = sampler.sampleCPU(includeLoad: false, includeTemp: false, includeDetails: true, forceSlow: false, now: 4.0)
+    #expect(t4.perCoreRatios.isEmpty)
+}
+
+@Test @MainActor func lineCacheGenerationRotationKeepsHotEntries() throws {
+    let savedLine = MonitorStatusRenderer.lineCache
+    let savedWarm = MonitorStatusRenderer.warmLineCache
+    let savedStroke = MonitorStatusRenderer.strokeAttrCache
+    defer {
+        MonitorStatusRenderer.lineCache = savedLine
+        MonitorStatusRenderer.warmLineCache = savedWarm
+        MonitorStatusRenderer.strokeAttrCache = savedStroke
+    }
+
+    MonitorStatusRenderer.lineCache.removeAll()
+    MonitorStatusRenderer.warmLineCache.removeAll()
+    MonitorStatusRenderer.strokeAttrCache.removeAll()
+
+    let font = MonitorStatusRenderer.captionFont
+    let color = MonitorStatusRenderer.templatePrimaryColor
+    let hotKey = MonitorStatusRenderer.LineKey(
+        text: "CPU",
+        attributes: .init(fontID: ObjectIdentifier(font), colorID: ObjectIdentifier(color))
+    )
+    let rect = NSRect(x: 0, y: 0, width: 40, height: 12)
+    let canvas = NSImage(size: rect.size)
+    canvas.lockFocus()
+    MonitorStatusRenderer.drawLine("CPU", font: font, color: color, in: rect, align: .center)
+    let originalEntry = try #require(MonitorStatusRenderer.lineCache[hotKey])
+
+    let churnCount = MonitorStatusRenderer.maxAttrCacheEntries + 10
+    for i in 0 ..< churnCount {
+        MonitorStatusRenderer.drawLine("\(i)K", font: font, color: color, in: rect, align: .right)
+        if i == MonitorStatusRenderer.maxAttrCacheEntries / 2 {
+            MonitorStatusRenderer.drawLine("CPU", font: font, color: color, in: rect, align: .center)
+        }
+    }
+    // After rotation, "CPU" survives in warmLineCache and promotes back into lineCache without rebuilding.
+    #expect(MonitorStatusRenderer.lineCache[hotKey] != nil || MonitorStatusRenderer.warmLineCache[hotKey] != nil)
+    MonitorStatusRenderer.drawLine("CPU", font: font, color: color, in: rect, align: .center)
+    canvas.unlockFocus()
+
+    let promotedEntry = try #require(MonitorStatusRenderer.lineCache[hotKey])
+    #expect(promotedEntry.0 === originalEntry.0)
+    #expect(MonitorStatusRenderer.lineCache.count <= MonitorStatusRenderer.maxAttrCacheEntries)
+    #expect(MonitorStatusRenderer.warmLineCache.count <= MonitorStatusRenderer.maxAttrCacheEntries)
+
+    let strokeFont = MonitorStatusRenderer.innerBatteryFont
+    let strokeAttrs = MonitorStatusRenderer.strokeAttributes(font: strokeFont)
+    #expect(MonitorStatusRenderer.strokeAttrCache.count == 1)
+    #expect((strokeAttrs[.strokeWidth] as? Double) == 16.0)
+    #expect((strokeAttrs[.font] as? NSFont) === strokeFont)
+    let strokeAttrsAgain = MonitorStatusRenderer.strokeAttributes(font: strokeFont)
+    #expect((strokeAttrsAgain[.font] as? NSFont) === strokeFont)
+}
+
+@Test @MainActor func globalHotKeyDeinitSafety() {
+    let hotKey = GlobalHotKey()
+    #expect(!hotKey.isEnabled)
+    hotKey.invalidate()
+    hotKey.invalidate()
+    do {
+        let ephemeral = GlobalHotKey()
+        #expect(!ephemeral.isEnabled)
+    }
 }

@@ -67,6 +67,8 @@ final class SystemMetricsSampler {
     var lastExternalConnected: Bool?
     var lastIsCharging: Bool?
     var batteryService: io_service_t = 0
+    var diskDriverServices: [io_service_t] = []
+    var lastDiskDriversUptime: TimeInterval?
     var iflistBuffer: [UInt8] = []
 
     init() {
@@ -82,6 +84,7 @@ final class SystemMetricsSampler {
         if batteryService != 0 {
             IOObjectRelease(batteryService)
         }
+        releaseDiskDriverServices()
         mach_port_deallocate(mach_task_self_, hostPort)
     }
 
@@ -122,6 +125,7 @@ final class SystemMetricsSampler {
                 IOObjectRelease(batteryService)
                 batteryService = 0
             }
+            releaseDiskDriverServices()
             lastBattery = nil
         }
         prevCPUTicks = nil
@@ -416,18 +420,18 @@ final class SystemMetricsSampler {
                 var sumIdle: UInt64 = 0
                 var sumNice: UInt64 = 0
 
-                let coreCount = Int(numCPUs)
-                var currPerCore: [CPUTicks] = []
-                currPerCore.reserveCapacity(coreCount)
-                let canDiffCores = prevPerCoreTicks.count == coreCount
-                if canDiffCores {
-                    perCoreRatios.reserveCapacity(coreCount)
+                let stride = Int(CPU_STATE_MAX)
+                let parsedCores = min(Int(numCPUs), Int(numCpuInfo) / stride)
+                let canDiffCores = prevPerCoreTicks.count == parsedCores
+                if !canDiffCores {
+                    prevPerCoreTicks = Array(repeating: CPUTicks(user: 0, system: 0, idle: 0, nice: 0), count: parsedCores)
+                }
+                if canDiffCores && includeDetails {
+                    perCoreRatios.reserveCapacity(parsedCores)
                 }
 
-                let stride = Int(CPU_STATE_MAX)
-                for cpu in 0 ..< coreCount {
+                for cpu in 0 ..< parsedCores {
                     let base = cpu * stride
-                    guard base + Int(CPU_STATE_NICE) < Int(numCpuInfo) else { break }
                     let u = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_USER)]))
                     let s = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_SYSTEM)]))
                     let id = UInt64(UInt32(bitPattern: info[base + Int(CPU_STATE_IDLE)]))
@@ -439,7 +443,7 @@ final class SystemMetricsSampler {
                     sumNice &+= n
 
                     let coreCurr = CPUTicks(user: u, system: s, idle: id, nice: n)
-                    if canDiffCores {
+                    if canDiffCores && includeDetails {
                         let corePrev = prevPerCoreTicks[cpu]
                         let cu = coreCurr.user >= corePrev.user ? coreCurr.user - corePrev.user : 0
                         let cs = coreCurr.system >= corePrev.system ? coreCurr.system - corePrev.system : 0
@@ -453,9 +457,8 @@ final class SystemMetricsSampler {
                             perCoreRatios.append(0)
                         }
                     }
-                    currPerCore.append(coreCurr)
+                    prevPerCoreTicks[cpu] = coreCurr
                 }
-                prevPerCoreTicks = currPerCore
 
                 let curr = CPUTicks(user: sumUser, system: sumSystem, idle: sumIdle, nice: sumNice)
                 if let prev = prevCPUTicks {

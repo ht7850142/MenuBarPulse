@@ -7,11 +7,16 @@ final class GlobalHotKey {
     private static let hotKeySignature: OSType = 0x4D42_5048 // "MBPH"
     private static let hotKeyIDValue: UInt32 = 1
 
-    private var hotKeyRef: EventHotKeyRef?
-    private var handlerRef: EventHandlerRef?
+    private nonisolated(unsafe) var hotKeyRef: EventHotKeyRef?
+    private nonisolated(unsafe) var handlerRef: EventHandlerRef?
     private(set) var isEnabled: Bool = false
 
     var onTrigger: (() -> Void)?
+
+    deinit {
+        if let hotKeyRef { UnregisterEventHotKey(hotKeyRef) }
+        if let handlerRef { RemoveEventHandler(handlerRef) }
+    }
 
     /// 开启/关闭快捷键；返回 false 表示注册失败（通常是组合键已被其他应用占用）
     @discardableResult

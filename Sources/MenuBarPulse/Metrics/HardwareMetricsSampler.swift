@@ -73,22 +73,56 @@ extension SystemMetricsSampler {
         return lastDiskStorage
     }
 
-    func sampleDiskIO(now: TimeInterval) -> DiskIOSnapshot {
+    func releaseDiskDriverServices() {
+        for service in diskDriverServices where service != 0 {
+            IOObjectRelease(service)
+        }
+        diskDriverServices.removeAll(keepingCapacity: true)
+        lastDiskDriversUptime = nil
+    }
+
+    private func refreshDiskDriverServices(now: TimeInterval) {
+        releaseDiskDriverServices()
         var iterator: io_iterator_t = 0
         if IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == KERN_SUCCESS {
             defer { IOObjectRelease(iterator) }
             while case let service = IOIteratorNext(iterator), service != 0 {
-                defer { IOObjectRelease(service) }
+                diskDriverServices.append(service)
+            }
+        }
+        lastDiskDriversUptime = now
+    }
+
+    func sampleDiskIO(now: TimeInterval) -> DiskIOSnapshot {
+        var didRefresh = false
+        if diskDriverServices.isEmpty || lastDiskDriversUptime == nil || (now - (lastDiskDriversUptime ?? 0)) >= 30.0 {
+            refreshDiskDriverServices(now: now)
+            didRefresh = true
+        }
+
+        func readStats(from services: [io_service_t]) -> Bool {
+            var allValid = true
+            for service in services {
                 var id: UInt64 = 0
                 guard IORegistryEntryGetRegistryEntryID(service, &id) == KERN_SUCCESS,
                       let stats = IORegistryEntryCreateCFProperty(
                         service, "Statistics" as CFString, kCFAllocatorDefault, 0
-                      )?.takeRetainedValue() as? [String: Any],
-                      let read = stats["Bytes (Read)"] as? NSNumber,
+                      )?.takeRetainedValue() as? [String: Any] else {
+                    allValid = false
+                    continue
+                }
+                guard let read = stats["Bytes (Read)"] as? NSNumber,
                       let write = stats["Bytes (Write)"] as? NSNumber else { continue }
                 diskCounters.record(id, input: read.uint64Value, output: write.uint64Value)
             }
+            return allValid
         }
+
+        if !readStats(from: diskDriverServices) && !didRefresh {
+            refreshDiskDriverServices(now: now)
+            _ = readStats(from: diskDriverServices)
+        }
+
         let rates = diskCounters.finish(at: now)
         return DiskIOSnapshot(
             readBytesPerSec: rates.input,
