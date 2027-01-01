@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![Bundle Size](https://img.shields.io/badge/Bundle-~764%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![Bundle Size](https://img.shields.io/badge/Bundle-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Permissions](https://img.shields.io/badge/Permissions-Zero-30D158)](#zero-permission-architecture)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 Most macOS menu bar tools force a trade-off: heavy monitoring suites consume significant memory and horizontal space on notched MacBooks, while icon managers often require Accessibility / Screen Recording permissions and break across macOS updates.
 
-**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`196pt` default with split CPU & Temp tiles)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, and no third-party dependencies.
+**MenuBarPulse** combines **always-visible ultra-compact system monitoring (`222pt` default with 3-in-1 Memory & Pressure; compact `196pt` option available)** with **on-demand zero-permission icon collapsing** in one pure **Swift + AppKit** binary — no Electron, no SwiftUI runtime overhead, and no third-party dependencies.
 
 ---
 
@@ -37,7 +37,7 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
   <img src="docs/assets/dashboard-en.png" width="100%" alt="MenuBarPulse Dashboard English (Light and Dark)" />
 </p>
 
-### Ultra-Compact Menu Bar & High-Load Color Alerts (`196pt` default)
+### Ultra-Compact Menu Bar & High-Load Color Alerts (`222pt` default / `196pt` compact option)
 
 <p align="center">
   <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse Menu Bar Showcase" />
@@ -49,14 +49,14 @@ Most macOS menu bar tools force a trade-off: heavy monitoring suites consume sig
 
 ## At a Glance
 
-Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
+Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.7`):
 
 | Metric | Value |
 | :--- | :--- |
-| **App Bundle Size** | `764 KB` (executable `448 KB` + icon `273 KB` + 4 `.lproj` bundles) |
-| **Release Archive (`.zip`)** | `~469 KB` |
-| **Idle Memory (`footprint`)** | `~15 MB` idle (`~47 MB` after opening popover glass & charts) |
-| **Idle CPU Usage** | `0.0% – 0.7%` (pauses to `0%` on sleep / lock / display off) |
+| **App Bundle Size** | `812 KB` (executable `488 KB` + icon `268 KB` + 4 `.lproj` bundles) |
+| **Release Archive (`.zip`)** | `~497 KB` |
+| **Idle Memory (`footprint`)** | `13.7 MB` idle (`14.3 MB` peak; popover views release 30s after close) |
+| **Idle CPU Usage** | `0.0% – 0.6%` (pauses to `0%` on sleep / lock / display off) |
 | **Memory Leaks (`leaks`)** | `0 leaks for 0 total leaked bytes` |
 | **Default Menu Bar Width** | `222.0 pt` (Network + `CPU` + `CPU T` + 3-in-1 Memory & Pressure + Battery & Watts; compact `196.0 pt` style available) |
 | **Permissions Required** | **None** (zero Accessibility, Screen Recording, or network access) |
@@ -130,7 +130,7 @@ Measured on Apple M5 (`macOS 27.2`, Release build `v1.3.0`):
 
 ### Option 1: Download Prebuilt Release (Fastest)
 
-1. Download `MenuBarPulse-1.3.0-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
+1. Download `MenuBarPulse-1.3.7-macos.zip` from [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases).
 2. Unzip and drag `MenuBarPulse.app` into `/Applications/`.
 3. Because open-source builds are ad-hoc signed (without a paid Apple Developer ID notarization), remove the quarantine flag once before first launch:
 
@@ -177,15 +177,30 @@ To build a versioned release archive with SHA-256 checksum:
 | Metric | macOS Native API | Polling Cadence |
 | :--- | :--- | :--- |
 | **CPU Load (Total & Per-Core)** | `host_processor_info(PROCESSOR_CPU_LOAD_INFO)` | `1 / 2 / 3s` (configurable) |
-| **CPU Die Temperature** | `IOHIDEventSystemClient` (max 6 die sensors) | `≥ 4s` throttled |
-| **GPU Utilization & VRAM** | `IOAccelerator` `PerformanceStatistics` | Only when GPU module or UI is open |
-| **Memory & Swap / Pressure** | `host_statistics64`, `vm.swapusage`, `kern.memorystatus_vm_pressure_level` | RAM every tick; Swap/Pressure on UI open |
+| **CPU Die Temperature** | `AppleSMC` (`Te*` / `Tp*` / `Tc*`, max 10 active sensors; `IOHID` fallback excluding `PMU2`) | `≥ 4s` throttled |
+| **GPU Utilization, Temp & VRAM** | `IOAccelerator` `PerformanceStatistics` (In-Use & Alloc) + `AppleSMC` (`Tg*`) | Only when GPU module or UI is open |
+| **Memory, Cache, Swap & Pressure** | `host_statistics64`, `vm.swapusage`, `kern.memorystatus_vm_pressure_level`, `kern.memorystatus_level` | RAM every tick; Swap/Pressure `≥ 4s` or on UI open |
 | **Network Speed & Primary NIC** | `sysctl(NET_RT_IFLIST2)`, `SCDynamicStore`, `getifaddrs` | `1 / 2 / 3s`; IP on UI open |
-| **Disk I/O** | `IOBlockStorageDriver` `Statistics` | Only when Disk module or UI is open |
-| **Battery, Health & Power** | `AppleSmartBattery` + `AppleSMC` (`B0AV`, `B0AC`, `PSTR`) | `≥ 2s`; Health/Cycles `≥ 30s`; `PSTR` on UI open |
+| **Disk I/O, Temp & Capacity** | `IOBlockStorageDriver`, `AppleSMC` (`TH*` / `TN*`), `URLResourceValues` (`/`) | I/O when visible; space `≥ 30s` on UI open |
+| **Battery, Health, Power & DC-In** | `AppleSmartBattery` + `AppleSMC` (`B0AV`, `B0AC`, `PSTR`, `PDTR`, `TB*`) | `≥ 2s`; Health/mAh `≥ 30s`; `PSTR`/`PDTR` on UI open |
+| **Load Avg, Thermal State & Fan** | `getloadavg`, `ProcessInfo.thermalState`, `AppleSMC` (`FNum` / `F*Ac`) | Only while Overview is open |
 | **Deduplicated Top 3 Memory** | `proc_pid_rusage` + `/usr/bin/footprint` (up to 3 groups in parallel) | After 350 ms on Overview (15 s cache), immediate on manual refresh |
 | **Global Hotkey (`⌃⌥H`)** | Carbon `RegisterEventHotKey` | Zero polling |
 | **Launch at Login** | `SMAppService.mainApp` | Event-driven |
+
+---
+
+## Project Structure
+
+```text
+Sources/MenuBarPulse/
+├── App/         # main.swift, AppDelegate.swift, DebugCLI.swift (--probe / snapshots)
+├── Core/        # L10n.swift, Preferences.swift, GlobalHotKey.swift
+├── Metrics/     # MetricsModels, MetricsFormatter, DeviceCounters, MetricsHistory, ProcessRanking, SystemMetricsSampler
+├── Sensors/     # SMCPowerReader (AppleSMC), ThermalSensorReader (IOHID fallback), GPUMetricsReader
+├── StatusBar/   # BarCollapseManager, MonitorBarController, MonitorStatusTypes, MonitorStatusRenderer, MonitorModuleDrawing
+└── Dashboard/   # DashboardComponents, SparklineView, DashboardPopoverController, Overview/Settings sections
+```
 
 ---
 

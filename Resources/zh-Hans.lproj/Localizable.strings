@@ -60,6 +60,7 @@
 "battery.hold" = "暂停";
 
 /* Time Formatting */
+"time.days_hours" = "%d天%d小时";
 "time.hours_mins" = "%d小时%d分";
 "time.mins" = "%d分钟";
 
@@ -107,16 +108,29 @@
 
 "cpu.split" = "用户 %d%% · 系统 %d%%";
 "cpu.peak_tooltip" = "峰值 %@ · %d 个传感器";
+"cpu.peak_ep_tooltip" = "能效核 %@ · 性能核 %@ · 峰值 %@ · %d 个传感器";
+"cpu.meta.peak" = "峰值 %@";
+"cpu.meta.ep" = "E %@ · P %@";
+"cpu.meta.load" = "负载 %@";
+"cpu.meta.fan" = "风扇 %d RPM";
+"cpu.thermal.serious" = "过热降频";
 "gpu.mem" = "显存 %@";
+"gpu.mem_alloc" = "显存 %@ / 分配 %@";
 "gpu.render" = "渲染 %d%%";
+"gpu.stages" = "渲染 %d%% · 切片 %d%%";
+"gpu.util_tooltip" = "当前频率下的活跃时间占比（对齐活动监视器）";
 "gpu.unavailable" = "暂不可用";
 "mem.breakdown" = "App %@ · 联动 %@ · 压缩 %@";
 "mem.swap" = "Swap %@";
+"mem.cached" = "文件缓存 %@";
+"mem.free_margin" = "内核余量 %d%%";
 "net.primary_badge" = "主 %@";
 "net.no_conn" = "无连接";
 "net.ip_tooltip" = "点击复制局域网 IPv4 地址";
 "net.copied" = "已复制 %@";
 "disk.rw" = "读 %@/s · 写 %@/s";
+"disk.space" = "可用空间 %@ / %@";
+"disk.used_pct" = "已用 %d%%";
 
 "bat.none.title" = "外接电源（无内置电池）";
 "bat.none.detail" = "台式机供电模式";
@@ -130,6 +144,8 @@
 "bat.to_full" = "约%@充满";
 "bat.remaining" = "余%@";
 "bat.adapter" = "电源 %dW";
+"bat.dcin" = "输入 %.1fW";
+"sys.uptime" = "已运行 %@";
 "bat.loading" = "正在读取电池状态…";
 
 "proc.loading" = "正在采集进程占用…";

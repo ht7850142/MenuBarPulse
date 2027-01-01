@@ -49,7 +49,7 @@ enum L10n {
         if let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !ver.isEmpty {
             return ver
         }
-        return "1.3.6"
+        return "1.3.7"
     }
 
     static func resolveSystemCode(preferredLanguages: [String] = Locale.preferredLanguages) -> String {
@@ -87,17 +87,19 @@ enum L10n {
            let dict = NSDictionary(contentsOf: url) as? [String: String], !dict.isEmpty {
             return dict
         }
-        // 2. Fallback for SwiftPM tests and unbundled debug runs
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // MenuBarPulse
-            .deletingLastPathComponent() // Sources
-            .deletingLastPathComponent() // repo root
-        let devURL = repoRoot
-            .appendingPathComponent("Resources")
-            .appendingPathComponent("\(code).lproj")
-            .appendingPathComponent("Localizable.strings")
-        if let dict = NSDictionary(contentsOf: devURL) as? [String: String] {
-            return dict
+        // 2. Fallback for SwiftPM tests and unbundled debug runs (walk up to find Resources/)
+        var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        for _ in 0 ..< 6 {
+            let devURL = dir
+                .appendingPathComponent("Resources")
+                .appendingPathComponent("\(code).lproj")
+                .appendingPathComponent("Localizable.strings")
+            if let dict = NSDictionary(contentsOf: devURL) as? [String: String], !dict.isEmpty {
+                return dict
+            }
+            let parent = dir.deletingLastPathComponent()
+            if parent.path == dir.path { break }
+            dir = parent
         }
         return [:]
     }

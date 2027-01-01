@@ -1,5 +1,19 @@
 # Changelog / 更新日志
 
+## v1.3.7 — 2027-01-01
+
+### English
+- **Fixed Apple Silicon CPU Core Temperature Bug**: Switched CPU temperature discovery from `IOHID` `PMU`/`PMU2` power-management IC sensors (which read ~10–15°C low on M5) to dynamic **`AppleSMC`** core die sensor discovery (`Te*` E-cores + `Tp*`/`Tc*` P-cores, filtering inactive binned cores and keeping `IOHID` minus `PMU2` only as fallback). Matches `macmon` core readings closely and avoids lazy-loading `IOHIDEventSystemClient` on Apple Silicon.
+- **Modular Codebase Refactor**: Split monolithic files (`SystemMetrics.swift`, `DashboardPopoverController.swift`, `MonitorStatusRenderer.swift`, `main.swift`) into clean functional modules under `Sources/MenuBarPulse/{App,Core,Metrics,Sensors,StatusBar,Dashboard}/`, with updated `Core/L10n.swift` resource lookup and dedicated `SensorAndFormatterTests.swift`.
+- **Enriched Overview Dashboard (Zero Background Overhead)**: Added popover-only metrics sampled only while Overview is open: CPU Peak / E-Core & P-Core temperatures, fan RPM (when present), thermal-throttle indicator, Load Average (`1m / 5m / 15m`), GPU Render & Tiler stages + `VRAM / Alloc`, Memory file cache & kernel free margin, root disk free/total space & used %, battery `mAh` capacity & `DC-In` wattage (`PDTR`), and system uptime.
+
+### 简体中文
+- **修复 Apple Silicon CPU 核心温度偏低 Bug**：将 CPU 温度数据源从 `IOHID` 的 `PMU`/`PMU2` 电源管理芯片传感器（在 M5 上偏低约 10–15°C）切换为动态扫描 **`AppleSMC`** 核心 die 传感器（`Te*` 能效核 + `Tp*`/`Tc*` 性能核，自动剔除未激活核，仅在读不到时回退至排除 `PMU2` 的 `IOHID`）。实测与 `macmon` 一致，且 Apple Silicon 上不再初始化 `IOHIDEventSystemClient`，进一步降低常驻开销。
+- **代码模块化拆分重构**：将原本臃肿的单文件（`SystemMetrics.swift`、`DashboardPopoverController.swift`、`MonitorStatusRenderer.swift`、`main.swift`）按职责拆分为 `Sources/MenuBarPulse/{App,Core,Metrics,Sensors,StatusBar,Dashboard}/` 六大模块，并新增 `SensorAndFormatterTests.swift` 单元测试文件。
+- **扩充毛玻璃仪表盘详情（后台零额外开销）**：以下数据仅在展开「概览」面板时按需采集：CPU 峰值 / E·P 核温度、风扇转速（若配备）、过热降频提示、系统负载均值（`1/5/15` 分钟）、GPU 渲染与切片阶段及 `显存 / 分配`、内存文件缓存与内核余量、根卷可用/总容量及占用率、电池 `mAh` 容量与 `DC-In` 输入功率（`PDTR`），以及系统运行时长。
+
+---
+
 ## v1.3.6 — 2026-12-30
 
 ### English

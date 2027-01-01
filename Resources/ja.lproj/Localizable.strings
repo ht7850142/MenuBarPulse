@@ -60,6 +60,7 @@
 "battery.hold" = "待機";
 
 /* Time Formatting */
+"time.days_hours" = "%d日%d時間";
 "time.hours_mins" = "%d時間%d分";
 "time.mins" = "%d分";
 
@@ -107,16 +108,29 @@
 
 "cpu.split" = "ユーザー %d%% · システム %d%%";
 "cpu.peak_tooltip" = "ピーク %@ · %d センサー";
+"cpu.peak_ep_tooltip" = "Eコア %@ · Pコア %@ · ピーク %@ · %d センサー";
+"cpu.meta.peak" = "ピーク %@";
+"cpu.meta.ep" = "E %@ · P %@";
+"cpu.meta.load" = "負荷 %@";
+"cpu.meta.fan" = "ファン %d RPM";
+"cpu.thermal.serious" = "熱制限";
 "gpu.mem" = "VRAM %@";
+"gpu.mem_alloc" = "VRAM %@ / 確保 %@";
 "gpu.render" = "描画 %d%%";
+"gpu.stages" = "描画 %d%% · タイラー %d%%";
+"gpu.util_tooltip" = "現在クロックでの稼働率（アクティビティモニタ準拠）";
 "gpu.unavailable" = "利用不可";
 "mem.breakdown" = "App %@ · 確保 %@ · 圧縮 %@";
 "mem.swap" = "Swap %@";
+"mem.cached" = "キャッシュ %@";
+"mem.free_margin" = "空き余力 %d%%";
 "net.primary_badge" = "主 %@";
 "net.no_conn" = "未接続";
 "net.ip_tooltip" = "クリックしてLAN IPv4をコピー";
 "net.copied" = "コピー済 %@";
 "disk.rw" = "読 %@/s · 書 %@/s";
+"disk.space" = "空き容量 %@ / %@";
+"disk.used_pct" = "使用 %d%%";
 
 "bat.none.title" = "AC電源（バッテリーなし）";
 "bat.none.detail" = "デスクトップ電源モード";
@@ -130,6 +144,8 @@
 "bat.to_full" = "完了まで%@";
 "bat.remaining" = "残り%@";
 "bat.adapter" = "電源 %dW";
+"bat.dcin" = "入力 %.1fW";
+"sys.uptime" = "稼働 %@";
 "bat.loading" = "バッテリー読取中…";
 
 "proc.loading" = "プロセスを取得中…";

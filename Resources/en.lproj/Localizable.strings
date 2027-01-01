@@ -60,6 +60,7 @@
 "battery.hold" = "Hold";
 
 /* Time Formatting */
+"time.days_hours" = "%dd %dh";
 "time.hours_mins" = "%dh %dm";
 "time.mins" = "%dm";
 
@@ -107,16 +108,29 @@
 
 "cpu.split" = "User %d%% · Sys %d%%";
 "cpu.peak_tooltip" = "Peak %@ · %d sensors";
+"cpu.peak_ep_tooltip" = "E-Core %@ · P-Core %@ · Peak %@ · %d sensors";
+"cpu.meta.peak" = "Peak %@";
+"cpu.meta.ep" = "E %@ · P %@";
+"cpu.meta.load" = "Load %@";
+"cpu.meta.fan" = "Fan %d RPM";
+"cpu.thermal.serious" = "Thermal Throttle";
 "gpu.mem" = "VRAM %@";
+"gpu.mem_alloc" = "VRAM %@ / Alloc %@";
 "gpu.render" = "Render %d%%";
+"gpu.stages" = "Render %d%% · Tiler %d%%";
+"gpu.util_tooltip" = "Active time at current clock (matches Activity Monitor)";
 "gpu.unavailable" = "N/A";
 "mem.breakdown" = "App %@ · Wired %@ · Comp %@";
 "mem.swap" = "Swap %@";
+"mem.cached" = "Cached %@";
+"mem.free_margin" = "Free margin %d%%";
 "net.primary_badge" = "Main %@";
 "net.no_conn" = "Offline";
 "net.ip_tooltip" = "Click to copy LAN IPv4 address";
 "net.copied" = "Copied %@";
 "disk.rw" = "R %@/s · W %@/s";
+"disk.space" = "Free %@ / %@";
+"disk.used_pct" = "Used %d%%";
 
 "bat.none.title" = "AC Power (No Battery)";
 "bat.none.detail" = "Desktop power mode";
@@ -130,6 +144,8 @@
 "bat.to_full" = "%@ to full";
 "bat.remaining" = "%@ left";
 "bat.adapter" = "%dW AC";
+"bat.dcin" = "DC-In %.1fW";
+"sys.uptime" = "Up %@";
 "bat.loading" = "Reading battery…";
 
 "proc.loading" = "Sampling processes…";

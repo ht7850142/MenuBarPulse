@@ -60,6 +60,7 @@
 "battery.hold" = "暫停";
 
 /* Time Formatting */
+"time.days_hours" = "%d天%d小時";
 "time.hours_mins" = "%d小時%d分";
 "time.mins" = "%d分鐘";
 
@@ -107,16 +108,29 @@
 
 "cpu.split" = "使用者 %d%% · 系統 %d%%";
 "cpu.peak_tooltip" = "峰值 %@ · %d 個感測器";
+"cpu.peak_ep_tooltip" = "節能核 %@ · 效能核 %@ · 峰值 %@ · %d 個感測器";
+"cpu.meta.peak" = "峰值 %@";
+"cpu.meta.ep" = "E %@ · P %@";
+"cpu.meta.load" = "負載 %@";
+"cpu.meta.fan" = "風扇 %d RPM";
+"cpu.thermal.serious" = "過熱降頻";
 "gpu.mem" = "顯存 %@";
+"gpu.mem_alloc" = "顯存 %@ / 分配 %@";
 "gpu.render" = "算繪 %d%%";
+"gpu.stages" = "算繪 %d%% · 圖磚 %d%%";
+"gpu.util_tooltip" = "目前頻率下的活躍時間佔比（對齊活動監視器）";
 "gpu.unavailable" = "暫不可用";
 "mem.breakdown" = "App %@ · 聯動 %@ · 壓縮 %@";
 "mem.swap" = "Swap %@";
+"mem.cached" = "檔案快取 %@";
+"mem.free_margin" = "核心餘量 %d%%";
 "net.primary_badge" = "主 %@";
 "net.no_conn" = "無連線";
 "net.ip_tooltip" = "點擊複製區域網路 IPv4 位址";
 "net.copied" = "已複製 %@";
 "disk.rw" = "讀 %@/s · 寫 %@/s";
+"disk.space" = "可用空間 %@ / %@";
+"disk.used_pct" = "已用 %d%%";
 
 "bat.none.title" = "外接電源（無內建電池）";
 "bat.none.detail" = "桌上型供電模式";
@@ -130,6 +144,8 @@
 "bat.to_full" = "約%@充滿";
 "bat.remaining" = "餘%@";
 "bat.adapter" = "電源 %dW";
+"bat.dcin" = "輸入 %.1fW";
+"sys.uptime" = "已運行 %@";
 "bat.loading" = "正在讀取電池狀態…";
 
 "proc.loading" = "正在採集程序佔用…";

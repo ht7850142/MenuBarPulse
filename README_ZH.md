@@ -9,7 +9,7 @@
 [![macOS](https://img.shields.io/badge/macOS-14.0%2B-000000?logo=apple&logoColor=white)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![Swift](https://img.shields.io/badge/Swift-6.0-F05138?logo=swift&logoColor=white)](Package.swift)
 [![AppKit](https://img.shields.io/badge/UI-Pure%20AppKit-0A84FF)](Sources/MenuBarPulse)
-[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~764%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
+[![整包体积](https://img.shields.io/badge/%E6%95%B4%E5%8C%85-~812%20KB-34C759)](https://github.com/ht7850142/MenuBarPulse/releases)
 [![权限要求](https://img.shields.io/badge/%E6%9D%83%E9%99%90-%E9%9B%B6%E6%9D%83%E9%99%90-30D158)](#零权限架构与底层-api)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@
 
 市面上的 macOS 菜单栏工具往往需要二选一：功能全的监控软件占用不少内存、在刘海屏上拉得很宽；而图标折叠工具又常依赖屏幕录制、辅助功能权限和私有 API，系统一升级就容易出问题。
 
-**MenuBarPulse** 把「**超紧凑常驻系统监控（默认 `196pt`，CPU 与温度独立分块）**」和「**按需零权限应用图标折叠**」融合进一个纯 **Swift + AppKit** 原生应用——无 Electron、无 SwiftUI 运行时开销、零第三方依赖。
+**MenuBarPulse** 把「**超紧凑常驻系统监控（默认 `222pt` 内存/压力三合一，可选 `196pt` 紧凑样式）**」和「**按需零权限应用图标折叠**」融合进一个纯 **Swift + AppKit** 原生应用——无 Electron、无 SwiftUI 运行时开销、零第三方依赖。
 
 ---
 
@@ -37,7 +37,7 @@
   <img src="docs/assets/dashboard-zh.png" width="100%" alt="MenuBarPulse 中文仪表盘预览（浅色与深色）" />
 </p>
 
-### 极致紧凑状态栏与智能高负载着色（默认 `196pt`）
+### 极致紧凑状态栏与智能高负载着色（默认 `222pt` / 可选 `196pt` 紧凑样式）
 
 <p align="center">
   <img src="docs/assets/menubar-showcase.png" width="540" alt="MenuBarPulse 状态栏预览" />
@@ -49,14 +49,14 @@
 
 ## 实测表现
 
-在 Apple M5（`macOS 27.2`，Release `v1.3.0`）上的实测数据：
+在 Apple M5（`macOS 27.2`，Release `v1.3.7`）上的实测数据：
 
 | 指标 | 实测值 |
 | :--- | :--- |
-| **应用整包体积** | `764 KB`（可执行文件 `448 KB` + 图标 `273 KB` + 4 语言包） |
-| **发布压缩包（`.zip`）** | 约 `469 KB` |
-| **常驻内存（`footprint`）** | 闲置约 `15 MB`（展开毛玻璃仪表盘后约 `47 MB`） |
-| **闲置 CPU 占用** | `0.0% – 0.7%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
+| **应用整包体积** | `812 KB`（可执行文件 `488 KB` + 图标 `268 KB` + 4 语言包） |
+| **发布压缩包（`.zip`）** | 约 `497 KB` |
+| **常驻内存（`footprint`）** | 闲置 **`13.7 MB`**（峰值 `14.3 MB`；面板关闭 30 秒后释放视图） |
+| **闲置 CPU 占用** | `0.0% – 0.6%`（息屏 / 锁屏 / 休眠自动归 `0%`） |
 | **内存泄漏（`leaks`）** | `0 leaks for 0 total leaked bytes` |
 | **默认状态栏宽度** | `222.0 pt`（网速 + `CPU` + `CPU T` + 内存/压力三合一 + 电池/功率；可选紧凑 `196.0 pt` 样式） |
 | **系统权限要求** | **零权限**（无需辅助功能、屏幕录制或联网权限） |
@@ -130,7 +130,7 @@
 
 ### 方式一：直接下载发布包（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.0-macos.zip`。
+1. 前往 [**GitHub Releases**](https://github.com/ht7850142/MenuBarPulse/releases) 下载 `MenuBarPulse-1.3.7-macos.zip`。
 2. 解压并将 `MenuBarPulse.app` 拖入「应用程序（`/Applications`）」。
 3. 由于开源包采用 ad-hoc 自签名（未经付费 Apple Developer ID 公证），首次运行前在终端执行一次：
 
@@ -177,15 +177,30 @@ cd MenuBarPulse
 | 指标 | macOS 原生 API | 采样策略 |
 | :--- | :--- | :--- |
 | **CPU 总负载 / 单核负载** | `host_processor_info(PROCESSOR_CPU_LOAD_INFO)` | `1 / 2 / 3 秒` 可选 |
-| **CPU 核心温度** | `IOHIDEventSystemClient`（最多 6 个核心传感器） | `≥ 4 秒` 节流 |
-| **GPU 利用率与显存** | `IOAccelerator` `PerformanceStatistics` | 仅开启模块或展开面板时 |
-| **内存 / Swap / 内存压力** | `host_statistics64`、`vm.swapusage`、`kern.memorystatus_vm_pressure_level` | 常规每秒；Swap/压力按需读取 |
+| **CPU 核心温度** | `AppleSMC`（`Te*` / `Tp*` / `Tc*`，最多 10 个活跃核传感器；排除 `PMU2` 的 `IOHID` 兜底） | `≥ 4 秒` 节流 |
+| **GPU 利用率 / 温度 / 显存** | `IOAccelerator` `PerformanceStatistics`（已用/分配）+ `AppleSMC`（`Tg*`） | 仅开启模块或展开面板时 |
+| **内存 / 缓存 / Swap / 压力** | `host_statistics64`、`vm.swapusage`、`kern.memorystatus_vm_pressure_level`、`kern.memorystatus_level` | 常规每秒；Swap/压力 `≥ 4 秒` 或展开时 |
 | **实时网速 / 主网卡 / IP** | `sysctl(NET_RT_IFLIST2)`、`SCDynamicStore`、`getifaddrs` | `1 / 2 / 3 秒`；IP 展开时读取 |
-| **磁盘读写速率** | `IOBlockStorageDriver` `Statistics` | 仅开启模块或展开面板时 |
-| **电池 / 健康度 / 功率** | `AppleSmartBattery` + `AppleSMC`（`B0AV` / `B0AC` / `PSTR`） | `≥ 2 秒`；健康度 `≥ 30 秒`；`PSTR` 按需 |
+| **磁盘读写 / 温度 / 空间** | `IOBlockStorageDriver`、`AppleSMC`（`TH*` / `TN*`）、`URLResourceValues`（`/`） | 读写按需；空间 `≥ 30 秒` 且展开时 |
+| **电池 / 健康度 / 功耗 / 输入** | `AppleSmartBattery` + `AppleSMC`（`B0AV` / `B0AC` / `PSTR` / `PDTR` / `TB*`） | `≥ 2 秒`；健康度/mAh `≥ 30 秒`；`PSTR`/`PDTR` 展开时 |
+| **系统负载 / 降频 / 风扇** | `getloadavg`、`ProcessInfo.thermalState`、`AppleSMC`（`FNum` / `F*Ac`） | 仅展开「概览」时 |
 | **去重内存 Top 3 排行** | `proc_pid_rusage` + `/usr/bin/footprint`（最多并发预采 3 组） | 概览停留 350 毫秒后按需加载（缓存 15 秒），手动刷新立即执行 |
 | **全局快捷键（`⌃⌥H`）** | Carbon `RegisterEventHotKey` | 零轮询 |
 | **开机自动启动** | `SMAppService.mainApp` | 事件驱动 |
+
+---
+
+## 项目模块结构
+
+```text
+Sources/MenuBarPulse/
+├── App/         # main.swift、AppDelegate.swift、DebugCLI.swift（--probe / 无头预览）
+├── Core/        # L10n.swift、Preferences.swift、GlobalHotKey.swift
+├── Metrics/     # MetricsModels、MetricsFormatter、DeviceCounters、MetricsHistory、ProcessRanking、SystemMetricsSampler
+├── Sensors/     # SMCPowerReader（AppleSMC）、ThermalSensorReader（IOHID 兜底）、GPUMetricsReader
+├── StatusBar/   # BarCollapseManager、MonitorBarController、MonitorStatusTypes、MonitorStatusRenderer、MonitorModuleDrawing
+└── Dashboard/   # DashboardComponents、SparklineView、DashboardPopoverController、Overview / Settings 分区
+```
 
 ---
 
